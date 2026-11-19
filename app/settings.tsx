@@ -33,6 +33,7 @@ import { FEEDBACK_EMAIL, buildFeedbackUrl } from '../src/lib/feedback';
 import { getDifficultyRepository } from '../src/features/difficulty/difficultyRepository';
 import { Screen } from '../src/components/common/Screen';
 import { Button } from '../src/components/common/Button';
+import { ProSection } from '../src/components/settings/ProSection';
 import { getAuthService } from '../src/features/auth/authService';
 import { useAuth } from '../src/features/auth/useAuth';
 import { describeError } from '../src/services/auth/messages';
@@ -140,6 +141,7 @@ export default function Settings() {
             : 'Adaptive mode raises the level after 3 correct melodies in a row and lowers it after 2 missed. Retries and unclear recordings don’t count.'}
         </Text>
 
+        <ProSection />
         <AccountSection />
         <FeedbackSection />
       </ScrollView>

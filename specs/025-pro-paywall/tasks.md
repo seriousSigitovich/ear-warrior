@@ -23,9 +23,9 @@ description: "Task list for spec 025 — Pro tier and paywall"
 ## Phase 1: Setup
 
 - [x] T001 Add `src/billing/*.test.ts` to the `test` script glob in `server/package.json` and create the `server/src/billing/` directory (its files are added by the tasks below)
-- [ ] T002 [P] Add `react-native-purchases` to `package.json` (the version Expo 57 / RN 0.86 supports — check its changelog first), run `npm install`, and confirm `android/app/src/main/AndroidManifest.xml` (or the prebuild output) gains `com.android.vending.BILLING`; if prebuild is needed, document the exact command in `docs/play-console.md`
+- [x] T002 [P] Add `react-native-purchases` to `package.json` (the version Expo 57 / RN 0.86 supports — check its changelog first), run `npm install`, and confirm `android/app/src/main/AndroidManifest.xml` (or the prebuild output) gains `com.android.vending.BILLING`; if prebuild is needed, document the exact command in `docs/play-console.md`
 - [x] T003 [P] Add env names to the docs and config: `REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_SECRET_KEY` (server `.env.example` / Vercel) and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` in the `preview` and `production` `env` blocks of `eas.json` (value from RevenueCat's Android public SDK key; placeholder text until the owner supplies it)
-- [ ] T004 [OWNER] Play Console: ensure the merchant profile is set up; create one subscription with two base plans — `yearly` (P1Y, €39.99, with a 7-day free-trial offer for new subscribers) and `monthly` (P1M, €4.99, no offer); base currency EUR. Play needs a build with the BILLING permission uploaded first (research R7), so do this after T002's build is in a track
+- [x] T004 [OWNER] Play Console: ensure the merchant profile is set up; create one subscription with two base plans — `yearly` (P1Y, €39.99, with a 7-day free-trial offer for new subscribers) and `monthly` (P1M, €4.99, no offer); base currency EUR. Play needs a build with the BILLING permission uploaded first (research R7), so do this after T002's build is in a track
 - [ ] T005 [OWNER] RevenueCat: create the project and the Android app (package name from `app.config.ts`), add the Google Play service credentials, import the products, create entitlement `pro` and offering `default` (`$rc_annual`, `$rc_monthly`), configure the webhook to `https://<api>/api/billing/revenuecat` with an `Authorization` header equal to `REVENUECAT_WEBHOOK_AUTH`; add Play licence testers
 
 ---
@@ -144,18 +144,18 @@ description: "Task list for spec 025 — Pro tier and paywall"
 
 ### Tests first
 
-- [ ] T051 [P] [US4] Write failing tests in `server/src/progress/mergeAnonymous.test.ts` (extend): the guest's entitlement moves to the account when the account has none; when both exist the later `expires_at` wins; the guest's `store_events` are re-pointed to the account; nothing moves when there is no guest entitlement
-- [ ] T052 [P] [US4] Write failing tests in `server/src/routes/adminBilling.test.ts`: grant by `user_id` or `email` with a reason creates an `owner` entitlement (optional `until`); revoke ends it and keeps the reason; `grant-beta` grants every account created before a given date that has an email or at least one phrase check, once (a repeat changes nothing); settings update for `free_max_level` / `paywall_enforced` (rejects a level below `LOCAL_ANSWER_MAX_LEVEL`); all need the admin basic auth and the same-origin check as `adminRecompute`
+- [x] T051 [P] [US4] Write failing tests in `server/src/progress/mergeAnonymous.test.ts` (extend): the guest's entitlement moves to the account when the account has none; when both exist the later `expires_at` wins; the guest's `store_events` are re-pointed to the account; nothing moves when there is no guest entitlement
+- [x] T052 [P] [US4] Write failing tests in `server/src/routes/adminBilling.test.ts`: grant by `user_id` or `email` with a reason creates an `owner` entitlement (optional `until`); revoke ends it and keeps the reason; `grant-beta` grants every account created before a given date that has an email or at least one phrase check, once (a repeat changes nothing); settings update for `free_max_level` / `paywall_enforced` (rejects a level below `LOCAL_ANSWER_MAX_LEVEL`); all need the admin basic auth and the same-origin check as `adminRecompute`
 - [x] T053 [P] [US4] Write failing tests in `tests/unit/billing/identity.test.ts`: the billing client is logged in with the server user id after a session exists and again after sign-in or sign-out; no purchase is offered while there is no user id; a restore after a new login refreshes the entitlement
 
 ### Implementation
 
-- [ ] T054 [US4] Move the entitlement and store events in `server/src/progress/mergeAnonymous.ts` (T051) through new store methods from T010
-- [ ] T055 [US4] Implement `server/src/routes/adminBilling.ts` (T052) and register it in `server/src/app.ts`; add a short owner-facing form to `server/src/admin/indexPage.ts` linking to it (grant, revoke, settings)
+- [x] T054 [US4] Move the entitlement and store events in `server/src/progress/mergeAnonymous.ts` (T051) through new store methods from T010
+- [x] T055 [US4] Implement `server/src/routes/adminBilling.ts` (T052) and register it in `server/src/app.ts`; add a short owner-facing form to `server/src/admin/indexPage.ts` linking to it (grant, revoke, settings)
 - [x] T056 [US4] Implement `src/features/pro/billingIdentity.ts` (T053): call `logIn(userId)` after the anonymous session and after every sign-in/out, wired where the session is established in `src/features/auth/useAuth.ts` / `src/services/auth/session.ts`
-- [ ] T057 [US4] Add the "Restore purchases" row, the Pro status line (plan, renewal or end date) and "Manage subscription" (opens Google Play's subscriptions page) to `app/settings.tsx` (FR-010)
-- [ ] T058 [US4] On a lapse (entitlement went from Pro to free): return to Adaptive mode via `effectiveMode`, keep the saved levels, show locked rows again, leave cached audio; add a pure test for the transition to `tests/unit/difficulty/freeCap.test.ts`
-- [ ] T059 [US4] Add a refund/expiry webhook test case to `server/src/routes/revenuecatWebhook.test.ts` (refund → `expired`, XP/rank/history untouched, levels 1–2 still allowed)
+- [x] T057 [US4] Add the "Restore purchases" row, the Pro status line (plan, renewal or end date) and "Manage subscription" (opens Google Play's subscriptions page) to `app/settings.tsx` (FR-010)
+- [x] T058 [US4] On a lapse (entitlement went from Pro to free): return to Adaptive mode via `effectiveMode`, keep the saved levels, show locked rows again, leave cached audio; add a pure test for the transition to `tests/unit/difficulty/freeCap.test.ts`
+- [x] T059 [US4] Add a refund/expiry webhook test case to `server/src/routes/revenuecatWebhook.test.ts` (refund → `expired`, XP/rank/history untouched, levels 1–2 still allowed)
 - [ ] T060 [US4] Hand-check (quickstart §5 steps 5–6): buy as a guest, sign in, reinstall, restore on a second phone, edit local data to say Pro and confirm the server still answers `403 locked` (SC-003, SC-004)
 
 **Checkpoint**: US1–US4 are the sellable product; the first release is ready for the rollout in Phase 9.

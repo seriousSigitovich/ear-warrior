@@ -112,6 +112,20 @@ export function createPgStore(db: PostgresJsDatabase<Record<string, unknown>>): 
       return row?.id ?? null;
     },
 
+    async userIdByEmail(email) {
+      const [u] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email.toLowerCase()}`).limit(1);
+      return u?.id ?? null;
+    },
+
+    async usersCreatedBefore(cutoff) {
+      const rows = await db
+        .select({ id: users.id, email: users.email, anonymous: users.anonymous })
+        .from(users)
+        .where(sql`${users.createdAt} < ${cutoff.toISOString()}::timestamptz`)
+        .orderBy(users.createdAt);
+      return rows;
+    },
+
     async userExists(userId) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return false;
       const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);

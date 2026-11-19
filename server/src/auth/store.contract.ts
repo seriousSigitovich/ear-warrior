@@ -138,6 +138,24 @@ export function runStoreContract(name: string, make: () => Promise<AuthStore>, o
       assert.equal(await s.userExists(userId), false);
     });
 
+    test('userIdByEmail finds the account of an address, ignoring case; none for an unknown one', async () => {
+      const { userId } = await signIn('find@x.co', DEV, 'tokfind', at(0));
+      assert.equal(await s.userIdByEmail('find@x.co'), userId);
+      assert.equal(await s.userIdByEmail('FIND@x.co'), userId);
+      assert.equal(await s.userIdByEmail('nobody@x.co'), null);
+    });
+
+    test('usersCreatedBefore lists the accounts that existed at the cutoff, oldest first', async () => {
+      const a = await signIn('first@x.co', DEV, 'tokfirst', at(0));
+      const b = await signIn('second@x.co', 'dev_00000000000000000000000000000002', 'toksecond', at(10));
+      const list = await s.usersCreatedBefore(at(5));
+      assert.deepEqual(list.map((u) => u.id), [a.userId]);
+      assert.equal(list[0].email, 'first@x.co');
+      assert.equal(list[0].anonymous, false);
+      const all = await s.usersCreatedBefore(at(20));
+      assert.deepEqual(all.map((u) => u.id), [a.userId, b.userId]);
+    });
+
     test('deleteUser removes sessions, links and the address codes; attribution goes anonymous (FR-015)', async () => {
       const { userId } = await signIn('a@x.co', DEV, 'tok1', at(0));
       await issue('a@x.co', 'h1', at(1));

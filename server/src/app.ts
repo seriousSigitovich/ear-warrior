@@ -17,6 +17,7 @@ import { registerAdminIndex } from './admin/indexPage.js';
 import { registerMelodies } from './routes/melodies.js';
 import { registerEntitlement } from './routes/entitlement.js';
 import { registerRevenueCatWebhook } from './routes/revenuecatWebhook.js';
+import { registerAdminBilling } from './routes/adminBilling.js';
 import { createRevenueCatClient, type RevenueCatClient } from './billing/revenuecat.js';
 import { createAccess } from './billing/access.js';
 import { createPgBillingStore } from './billing/pgStore.js';
@@ -108,9 +109,10 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
   registerEvents(app);
   registerSocial(app);
   const ledger = opts.ledger ?? createPgLedgerStore(db);
+  const billing = opts.billing ?? createPgBillingStore(db);
   const baseAuth = opts.auth ?? defaultAuthDeps();
-  // Spec 024: signing in folds the device's anonymous identity (and its XP) into the account.
-  const auth = { ...baseAuth, afterSignIn: baseAuth.afterSignIn ?? ((deviceId: string, userId: string) => mergeAnonymous(baseAuth.store, ledger, deviceId, userId)) };
+  // Spec 024: signing in folds the device's anonymous identity (and its XP) into the account; spec 025: and its Pro.
+  const auth = { ...baseAuth, afterSignIn: baseAuth.afterSignIn ?? ((deviceId: string, userId: string) => mergeAnonymous(baseAuth.store, ledger, billing, deviceId, userId)) };
   registerAuth(app, auth);
   registerAuthGoogle(app, auth);
   const progress = opts.progress ?? createPgProgressStore(db);
@@ -119,10 +121,10 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
   registerChallenges(app, { ...opts.challenges, store: challengeStore });
   registerAdminChallenges(app, challengeStore, opts.challenges?.now);
   const tuneStore = opts.tunes ?? createPgTuneStore(db);
-  const billing = opts.billing ?? createPgBillingStore(db);
+  const settings = createSettings(billing, opts.now ?? (() => new Date()));
   const access = createAccess({
     store: billing,
-    settings: createSettings(billing, opts.now ?? (() => new Date())),
+    settings,
     now: opts.now ?? (() => new Date()),
     onError: (err, what) => app.log.error({ err: (err as Error).message }, what),
   });
@@ -130,6 +132,7 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
   const revenuecat = opts.revenuecat ?? (process.env.REVENUECAT_SECRET_KEY ? createRevenueCatClient({ secretKey: process.env.REVENUECAT_SECRET_KEY }) : undefined);
   registerEntitlement(app, { auth: auth.store, store: billing, access, revenuecat, now: opts.now });
   registerRevenueCatWebhook(app, { auth: auth.store, store: billing, secret: opts.webhookSecret, now: opts.now });
+  registerAdminBilling(app, { auth: auth.store, billing, ledger, settings, now: opts.now });
   registerPhrase(app, {
     auth: auth.store,
     tunes: tuneStore,

@@ -45,6 +45,10 @@ export interface AuthStore {
   anonymousUserOf(deviceId: string, exceptUserId: string): Promise<string | null>;
   /** True when there is an account (anonymous or not) with this id. */
   userExists(userId: string): Promise<boolean>;
+  /** The account of this address (lower-case), or null. */
+  userIdByEmail(email: string): Promise<string | null>;
+  /** Accounts created before `cutoff`, oldest first: the owner's list when Pro is granted to the beta testers (spec 025). */
+  usersCreatedBefore(cutoff: Date): Promise<{ id: string; email: string | null; anonymous: boolean }[]>;
   sessionByToken(tokenHash: string): Promise<SessionInfo | null>;
   /** Revokes the session and closes the device's open link to its user. Unknown or revoked tokens are a no-op. */
   signOut(tokenHash: string, now: Date): Promise<void>;

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthStore, CodeRow, SessionInfo } from './store.js';
 
-interface User { id: string; email: string | null; anonymous?: boolean }
+interface User { id: string; email: string | null; anonymous?: boolean; createdAt: Date }
 interface Link { deviceId: string; userId: string; linkedAt: Date; unlinkedAt: Date | null }
 interface Session { tokenHash: string; userId: string; deviceId: string; revokedAt: Date | null }
 interface Ticket { ticketHash: string; email: string; challenge: string; createdAt: Date; expiresAt: Date; usedAt: Date | null }
@@ -66,7 +66,7 @@ export function createMemoryStore(): AuthStore {
       let user = userByEmail(email);
       const created = !user;
       if (!user) {
-        user = { id: randomUUID(), email };
+        user = { id: randomUUID(), email, createdAt: now };
         users.push(user);
       }
       for (const l of links) if (l.deviceId === deviceId && !l.unlinkedAt && l.userId !== user.id) l.unlinkedAt = now;
@@ -77,10 +77,10 @@ export function createMemoryStore(): AuthStore {
       return { userId: user.id, created };
     },
 
-    async anonymousSession({ deviceId, tokenHash }) {
+    async anonymousSession({ deviceId, tokenHash, now }) {
       const known = sessions.map((x) => ({ x, u: users.find((y) => y.id === x.userId) })).find((r) => r.x.deviceId === deviceId && r.u?.anonymous);
       const created = !known;
-      const user = known?.u ?? { id: randomUUID(), email: null, anonymous: true };
+      const user = known?.u ?? { id: randomUUID(), email: null, anonymous: true, createdAt: now };
       if (created) users.push(user);
       sessions.push({ tokenHash, userId: user.id, deviceId, revokedAt: null });
       return { userId: user.id, created };
@@ -93,6 +93,17 @@ export function createMemoryStore(): AuthStore {
 
     async userExists(userId) {
       return users.some((u) => u.id === userId);
+    },
+
+    async userIdByEmail(email) {
+      return users.find((u) => u.email?.toLowerCase() === email.toLowerCase())?.id ?? null;
+    },
+
+    async usersCreatedBefore(cutoff) {
+      return users
+        .filter((u) => u.createdAt < cutoff)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((u) => ({ id: u.id, email: u.email, anonymous: Boolean(u.anonymous) }));
     },
 
     async sessionByToken(tokenHash): Promise<SessionInfo | null> {

@@ -4,6 +4,7 @@ export const ADMIN_PAGES: ReadonlyArray<readonly [href: string, title: string, w
   ['/admin/challenges', 'Челленджи', 'ежедневные задания и их переопределения'],
   ['/admin/analytics', 'Аналитика', 'каждый пользователь: путь, практика, прогресс, где ушёл'],
   ['/admin/social', 'Соцсети', 'просмотры и подписчики YouTube и Instagram'],
+  ['/admin/billing', 'Pro', 'выдать или отозвать Pro, выдать тестерам, включить лимиты'],
 ];
 
 export function adminNav(current?: string): string {

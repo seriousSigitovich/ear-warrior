@@ -115,3 +115,23 @@ describe('applyAttemptWithAccess', () => {
     expect(r.settings.adaptiveRank).toBe(1);
   });
 });
+
+describe('when Pro ends (spec 025, FR-011/FR-019)', () => {
+  const lapsed = settings({ mode: 'fixed', fixedRank: 7, adaptiveRank: 5 });
+
+  it('the learner is back in Adaptive mode at the free level, and what they chose is still saved', () => {
+    const e = effectiveSettings(lapsed, FREE);
+    expect(e.mode).toBe('adaptive');
+    expect(effectiveRank(e)).toBe(2);
+    expect(lapsed.mode).toBe('fixed');
+    expect(lapsed.fixedRank).toBe(7);
+    expect(lapsed.adaptiveRank).toBe(5);
+  });
+
+  it('on return to Pro the saved Fixed choice is in effect again', () => {
+    const back = levelAccess({ pro: true, enforced: true, freeMaxLevel: 2 });
+    const e = effectiveSettings(lapsed, back);
+    expect(e.mode).toBe('fixed');
+    expect(effectiveRank(e)).toBe(7);
+  });
+});
