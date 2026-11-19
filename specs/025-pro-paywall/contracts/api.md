@@ -24,7 +24,7 @@ Response also carries `free_max_level` and `enforced`.
 
 ### `POST /api/entitlement/refresh`
 No body. Asks RevenueCat (`GET /v1/subscribers/{user_id}`, secret key, 4 s timeout) for the account's state and folds it into the entitlement exactly like a webhook event. Called by the app right after a purchase or a restore.
-`200` same body as `GET /api/entitlement`. `502 store_failed` if RevenueCat cannot be reached (the app keeps its pending state; the webhook or the next start completes it). Rate-limited per account (10 per minute).
+`200` same body as `GET /api/entitlement`. `502 store_failed` if RevenueCat cannot be reached (the app keeps its pending state; the webhook or the next start completes it). Limited to 10 per minute per account, counted per server instance (best effort: the instances are stateless). `503 not_configured` when the server has no RevenueCat secret key; `429 rate_limited` over the limit.
 
 ## Store webhook
 
@@ -33,7 +33,7 @@ Called by RevenueCat only. Header `Authorization: <REVENUECAT_WEBHOOK_AUTH>` com
 Body: RevenueCat's event envelope `{ api_version, event:{ id, type, app_user_id, original_app_user_id, product_id, period_type, price, price_in_purchased_currency, currency, event_timestamp_ms, expiration_at_ms, ... } }` (**verify** field names against the live docs when implementing).
 Handling: unique on `event.id` (a repeat → `200 { ok:true, duplicate:true }`, nothing changes); an unknown `app_user_id` is stored with `user_id:null` and acknowledged; otherwise the event is stored in `store_events` and folded into `entitlements`. Always `200` for a well-formed event, so RevenueCat does not retry a handled one.
 
-Event types mapped: `INITIAL_PURCHASE` (with `period_type: TRIAL` → `trial_started`, else `purchase`), `RENEWAL`, `CANCELLATION`, `UNCANCELLATION`, `BILLING_ISSUE`, `EXPIRATION`, `PRODUCT_CHANGE`, `TRANSFER`, refunds as reported by `CANCELLATION` with a refund reason; others stored as `other`.
+Event types mapped (checked against RevenueCat's docs on 2026-11-19): `INITIAL_PURCHASE` (`period_type: TRIAL` → `trial_started`, else `purchase`), `RENEWAL`, `CANCELLATION` (a negative `price` or `cancel_reason: CUSTOMER_SUPPORT` → `refund`, otherwise `cancellation`), `UNCANCELLATION`, `BILLING_ISSUE`, `EXPIRATION`, `REFUND_REVERSED`, `SUBSCRIPTION_EXTENDED` (→ `extension`), `TRANSFER` (recorded, no change: the server moves its own rows at sign-in); `TEST`, `SUBSCRIPTION_PAUSED` (the pause ends in an `EXPIRATION`), `PRODUCT_CHANGE` (the next renewal names the new plan) and anything unknown are stored as `other`. The plan comes from the Play product id (`<subscription>:<base plan>`, containing `yearly`/`monthly`). The entitlement is updated before the event is recorded, so a failure answers `502` and RevenueCat's retry completes it. `environment: SANDBOX` events unlock Pro and are flagged.
 
 ## Owner
 

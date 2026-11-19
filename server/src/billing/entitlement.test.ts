@@ -18,6 +18,7 @@ const ev = (over: Partial<StoreEvent>): StoreEvent => ({
   isTrial: false,
   occurredAt: at('10:00'),
   expiresAt: day(365),
+  sandbox: false,
   ...over,
 });
 const store = (over: Partial<Entitlement> = {}): Entitlement => ({
@@ -94,6 +95,27 @@ describe('foldStoreEvent', () => {
       const cur = store();
       assert.deepEqual(foldStoreEvent(cur, ev({ type, occurredAt: day(5) })), cur, type);
     }
+  });
+
+  test('turning auto-renew back on keeps Pro and the end date, and sets willRenew', () => {
+    const cancelled = store({ willRenew: false });
+    const e = foldStoreEvent(cancelled, ev({ eventId: 'u1', type: 'uncancellation', occurredAt: day(3) }))!;
+    assert.equal(e.willRenew, true);
+    assert.deepEqual(e.expiresAt, cancelled.expiresAt);
+    assert.equal(foldStoreEvent(null, ev({ type: 'uncancellation' })), null);
+  });
+
+  test('an extension moves the end and revives an ended row', () => {
+    const e = foldStoreEvent(store({ expiresAt: day(10) }), ev({ eventId: 'x1', type: 'extension', occurredAt: day(5), expiresAt: day(40) }))!;
+    assert.deepEqual(e.expiresAt, day(40));
+    const revived = foldStoreEvent(store({ status: 'expired', expiresAt: day(10) }), ev({ eventId: 'x2', type: 'extension', occurredAt: day(11), expiresAt: day(40) }))!;
+    assert.equal(revived.status, 'active');
+  });
+
+  test('a reversed refund makes the row active again', () => {
+    const e = foldStoreEvent(store({ status: 'expired', willRenew: false }), ev({ eventId: 'r1', type: 'refund_reversed', occurredAt: day(2), expiresAt: day(360) }))!;
+    assert.equal(e.status, 'active');
+    assert.equal(e.willRenew, true);
   });
 
   test('an event with no known account stores nothing', () => {

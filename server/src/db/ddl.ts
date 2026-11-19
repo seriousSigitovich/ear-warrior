@@ -345,8 +345,10 @@ export async function applyDdl(sql: Sql): Promise<void> {
       is_trial          boolean not null default false,
       occurred_at       timestamptz not null,
       expires_at        timestamptz,
+      sandbox           boolean not null default false,
       received_at       timestamptz not null default now()
     );
+    alter table store_events add column if not exists sandbox boolean not null default false;
     create index if not exists store_events_user_idx on store_events (user_id);
     create index if not exists store_events_time_idx on store_events (occurred_at);
 

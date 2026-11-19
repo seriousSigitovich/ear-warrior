@@ -30,6 +30,7 @@ const evt = (userId: string | null, over: Partial<StoreEvent> = {}): StoreEvent 
   isTrial: false,
   occurredAt: T0,
   expiresAt: day(365),
+  sandbox: false,
   ...over,
 });
 
@@ -76,6 +77,13 @@ export function runBillingContract(
       assert.equal(all[0].type, 'purchase');
       assert.equal(all[0].priceMicros, 39_990_000);
       assert.equal(all[0].currency, 'EUR');
+      assert.equal(all[0].sandbox, false);
+    });
+
+    test('a sandbox event keeps its flag', async () => {
+      const u = await user();
+      await s.insertStoreEvent(evt(u, { eventId: 'sb', sandbox: true }), T0);
+      assert.equal((await s.storeEventsBetween(day(-1), day(1)))[0].sandbox, true);
     });
 
     test('an event of an unknown account is kept with no user', async () => {

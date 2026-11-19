@@ -22,7 +22,19 @@ export interface Entitlement {
   updatedAt: Date;
 }
 
-export type StoreEventType = 'trial_started' | 'purchase' | 'renewal' | 'cancellation' | 'billing_issue' | 'expiration' | 'refund' | 'transfer' | 'other';
+export type StoreEventType =
+  | 'trial_started'
+  | 'purchase'
+  | 'renewal'
+  | 'cancellation'
+  | 'uncancellation'
+  | 'billing_issue'
+  | 'expiration'
+  | 'refund'
+  | 'refund_reversed'
+  | 'extension'
+  | 'transfer'
+  | 'other';
 
 /** What the subscription service reported (RevenueCat webhook), already normalised. */
 export interface StoreEvent {
@@ -37,6 +49,8 @@ export interface StoreEvent {
   isTrial: boolean;
   occurredAt: Date;
   expiresAt: Date | null;
+  /** A purchase made by a licence tester: it unlocks Pro like any other but is left out of the revenue numbers. */
+  sandbox: boolean;
 }
 
 const LIVE: readonly Status[] = ['trial', 'active', 'grace'];
@@ -71,6 +85,7 @@ export function foldStoreEvent(current: Entitlement | null, e: StoreEvent): Enti
       return { ...base, status: 'trial', since: e.occurredAt, expiresAt: e.expiresAt, willRenew: true };
     case 'purchase':
     case 'renewal':
+    case 'refund_reversed':
       return { ...base, status: 'active', since, expiresAt: e.expiresAt ?? current?.expiresAt ?? null, willRenew: true };
     case 'cancellation':
       return {
@@ -81,6 +96,12 @@ export function foldStoreEvent(current: Entitlement | null, e: StoreEvent): Enti
         expiresAt: e.expiresAt ?? current?.expiresAt ?? null,
         willRenew: false,
       };
+    case 'uncancellation':
+      return current ? { ...current, willRenew: true, updatedAt: e.occurredAt } : null;
+    case 'extension':
+      return current
+        ? { ...current, status: current.status === 'expired' ? 'active' : current.status, expiresAt: e.expiresAt ?? current.expiresAt, updatedAt: e.occurredAt }
+        : null;
     case 'billing_issue':
       return { ...base, plan: current?.plan ?? base.plan, status: 'grace', since: current?.since ?? e.occurredAt, expiresAt: e.expiresAt ?? current?.expiresAt ?? null, willRenew: current?.willRenew ?? true };
     case 'expiration':

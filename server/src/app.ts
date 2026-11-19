@@ -16,6 +16,8 @@ import { registerAnalytics } from './routes/analytics.js';
 import { registerAdminIndex } from './admin/indexPage.js';
 import { registerMelodies } from './routes/melodies.js';
 import { registerEntitlement } from './routes/entitlement.js';
+import { registerRevenueCatWebhook } from './routes/revenuecatWebhook.js';
+import { createRevenueCatClient, type RevenueCatClient } from './billing/revenuecat.js';
 import { createAccess } from './billing/access.js';
 import { createPgBillingStore } from './billing/pgStore.js';
 import { createSettings } from './billing/settings.js';
@@ -51,6 +53,10 @@ export interface BuildOptions {
   ledger?: LedgerStore;
   /** Replaces the Postgres store of entitlements, store events and the owner's switches (tests pass an in-memory one). */
   billing?: BillingStore;
+  /** Replaces the RevenueCat REST client behind POST /api/entitlement/refresh (tests pass a fake). */
+  revenuecat?: RevenueCatClient;
+  /** The Authorization value RevenueCat's webhook must send; defaults to REVENUECAT_WEBHOOK_AUTH. */
+  webhookSecret?: string;
   /** Replaces the Vercel Blob upload of tune audio (tests). */
   tuneAudio?: TuneAudioUploader;
   /** Clock of the admin tune calls (tests). */
@@ -121,7 +127,9 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
     onError: (err, what) => app.log.error({ err: (err as Error).message }, what),
   });
   registerMelodies(app, tuneStore, { auth: auth.store, access });
-  registerEntitlement(app, { auth: auth.store, store: billing, access, now: opts.now });
+  const revenuecat = opts.revenuecat ?? (process.env.REVENUECAT_SECRET_KEY ? createRevenueCatClient({ secretKey: process.env.REVENUECAT_SECRET_KEY }) : undefined);
+  registerEntitlement(app, { auth: auth.store, store: billing, access, revenuecat, now: opts.now });
+  registerRevenueCatWebhook(app, { auth: auth.store, store: billing, secret: opts.webhookSecret, now: opts.now });
   registerPhrase(app, {
     auth: auth.store,
     tunes: tuneStore,

@@ -30,13 +30,14 @@ Append-only; one row per RevenueCat event.
 |---|---|---|
 | `event_id` | text PK | RevenueCat's event id; makes the webhook idempotent |
 | `user_id` | uuid null | resolved `app_user_id`; null when unknown |
-| `type` | text | `trial_started` \| `purchase` \| `renewal` \| `cancellation` \| `billing_issue` \| `expiration` \| `refund` \| `transfer` \| `other` |
+| `type` | text | `trial_started` \| `purchase` \| `renewal` \| `cancellation` \| `uncancellation` \| `billing_issue` \| `expiration` \| `refund` \| `refund_reversed` \| `extension` \| `transfer` \| `other` |
 | `plan` | text null | `yearly` \| `monthly` |
 | `price_micros` | bigint null | in `currency` |
 | `currency` | text null | ISO code |
 | `price_usd_micros` | bigint null | as RevenueCat reports |
 | `is_trial` | boolean | |
 | `expires_at` | timestamptz null | end of the period the event reports |
+| `sandbox` | boolean | a licence tester's purchase (RevenueCat `environment` = SANDBOX): unlocks Pro, left out of revenue |
 | `occurred_at` | timestamptz | from the event |
 | `received_at` | timestamptz | default now |
 

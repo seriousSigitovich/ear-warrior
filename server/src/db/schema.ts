@@ -404,6 +404,7 @@ export const storeEvents = pgTable('store_events', {
   isTrial: boolean('is_trial').notNull().default(false),
   occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
+  sandbox: boolean('sandbox').notNull().default(false),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

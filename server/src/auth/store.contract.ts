@@ -129,6 +129,15 @@ export function runStoreContract(name: string, make: () => Promise<AuthStore>, o
       assert.equal(await s.attributedEmail(DEV, at(35)), 'b@x.co');
     });
 
+    test('userExists: true for an account, false for an unknown or malformed id, false after deleteUser', async () => {
+      const { userId } = await signIn('ux@x.co', DEV, 'tokux', at(0));
+      assert.equal(await s.userExists(userId), true);
+      assert.equal(await s.userExists('00000000-0000-0000-0000-00000000dead'), false);
+      assert.equal(await s.userExists('not-a-uuid'), false);
+      await s.deleteUser(userId);
+      assert.equal(await s.userExists(userId), false);
+    });
+
     test('deleteUser removes sessions, links and the address codes; attribution goes anonymous (FR-015)', async () => {
       const { userId } = await signIn('a@x.co', DEV, 'tok1', at(0));
       await issue('a@x.co', 'h1', at(1));

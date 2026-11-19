@@ -8,6 +8,7 @@ import { createMemoryStore } from '../auth/memoryStore.js';
 import { hashToken } from '../auth/tokens.js';
 import { grantByOwner, type Entitlement } from '../billing/entitlement.js';
 import { createMemoryBillingStore } from '../billing/memoryStore.js';
+import type { RcSubscriber, RevenueCatClient } from '../billing/revenuecat.js';
 import type { BillingStore } from '../billing/store.js';
 
 const NOW = new Date('2026-11-20T10:00:00Z');
@@ -16,13 +17,23 @@ let app: FastifyInstance;
 let billing: BillingStore;
 let userId: string;
 let headers: { authorization: string };
+let rc: { subscriber: RcSubscriber | Error; calls: string[] };
 
 beforeEach(async () => {
   billing = createMemoryBillingStore();
+  rc = { subscriber: { entitlements: {}, subscriptions: {} }, calls: [] };
+  const fake: RevenueCatClient = {
+    async fetchSubscriber(id) {
+      rc.calls.push(id);
+      if (rc.subscriber instanceof Error) throw rc.subscriber;
+      return rc.subscriber;
+    },
+  };
   const store = createMemoryStore();
   app = buildApp({
     logger: false,
     billing,
+    revenuecat: fake,
     now: () => NOW,
     auth: { store, mailer: createRecordingMailer(), now: () => NOW, config: () => ({ pepper: 'p' }), randomCode: () => 1 },
   });
@@ -81,4 +92,71 @@ test('the real state is reported even while enforcement is on, with the switches
   assert.equal(b.enforced, true);
   assert.equal(b.free_max_level, 3);
   assert.equal(b.pro, false);
+});
+
+// ---- POST /api/entitlement/refresh ----
+
+const post = () => app.inject({ method: 'POST', url: '/api/entitlement/refresh', headers });
+const paid = (over: Record<string, unknown> = {}): RcSubscriber => ({
+  entitlements: { pro: { expires_date: day(365).toISOString(), grace_period_expires_date: null, product_identifier: 'ear_warrior_pro:yearly', purchase_date: NOW.toISOString() } },
+  subscriptions: { 'ear_warrior_pro:yearly': { period_type: 'trial', expires_date: day(7).toISOString(), purchase_date: NOW.toISOString(), ...over } },
+});
+
+test('refresh needs a session', async () => {
+  assert.equal((await app.inject({ method: 'POST', url: '/api/entitlement/refresh' })).statusCode, 401);
+  assert.equal(rc.calls.length, 0);
+});
+
+test('refresh asks RevenueCat about this account and stores what it says', async () => {
+  rc.subscriber = paid();
+  const res = await post();
+  assert.equal(res.statusCode, 200, res.body);
+  assert.deepEqual(rc.calls, [userId]);
+  const b = res.json();
+  assert.equal(b.pro, true);
+  assert.equal(b.status, 'trial');
+  assert.equal(b.plan, 'yearly');
+  assert.equal((await billing.entitlement(userId, 'store'))?.status, 'trial');
+  assert.equal((await get()).json().pro, true);
+});
+
+test('refresh with no Pro entitlement at RevenueCat leaves a free account free', async () => {
+  const res = await post();
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().pro, false);
+  assert.equal(res.json().status, 'none');
+});
+
+test('refresh ends a store row that RevenueCat no longer knows, and keeps an owner grant', async () => {
+  await billing.putEntitlement(storeRow());
+  await billing.putEntitlement(grantByOwner({ userId, reason: 'beta', until: null, now: NOW }));
+  const res = await post();
+  assert.equal((await billing.entitlement(userId, 'store'))?.status, 'expired');
+  assert.equal(res.json().pro, true, 'the owner grant still counts');
+  assert.equal(res.json().plan, 'owner');
+});
+
+test('refresh when RevenueCat fails: 502, the old state stays', async () => {
+  await billing.putEntitlement(storeRow());
+  rc.subscriber = new Error('timeout');
+  const res = await post();
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.json().error, 'store_failed');
+  assert.equal((await billing.entitlement(userId, 'store'))?.status, 'active');
+});
+
+test('refresh is limited to 10 a minute per account', async () => {
+  for (let i = 0; i < 10; i++) assert.equal((await post()).statusCode, 200);
+  const res = await post();
+  assert.equal(res.statusCode, 429);
+  assert.equal(res.json().error, 'rate_limited');
+});
+
+test('refresh without a configured RevenueCat key answers 503', async () => {
+  delete process.env.REVENUECAT_SECRET_KEY;
+  const store = createMemoryStore();
+  const bare = buildApp({ logger: false, billing, now: () => NOW, auth: { store, mailer: createRecordingMailer(), now: () => NOW, config: () => ({ pepper: 'p' }), randomCode: () => 1 } });
+  await store.signIn({ email: 'b@x.co', deviceId: 'dev_00000000000000000000000000000009', tokenHash: hashToken('tokb'), now: NOW });
+  const res = await bare.inject({ method: 'POST', url: '/api/entitlement/refresh', headers: { authorization: 'Bearer tokb' } });
+  assert.equal(res.statusCode, 503);
 });

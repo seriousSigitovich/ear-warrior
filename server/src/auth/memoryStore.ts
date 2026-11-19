@@ -91,6 +91,10 @@ export function createMemoryStore(): AuthStore {
       return hit?.userId ?? null;
     },
 
+    async userExists(userId) {
+      return users.some((u) => u.id === userId);
+    },
+
     async sessionByToken(tokenHash): Promise<SessionInfo | null> {
       const s = sessions.find((x) => x.tokenHash === tokenHash && !x.revokedAt);
       const u = s && users.find((x) => x.id === s.userId);

@@ -30,6 +30,7 @@ const toEvent = (r: typeof storeEvents.$inferSelect): StoreEvent => ({
   isTrial: r.isTrial,
   occurredAt: r.occurredAt,
   expiresAt: r.expiresAt,
+  sandbox: r.sandbox,
 });
 
 export function createPgBillingStore(db: Db): BillingStore {

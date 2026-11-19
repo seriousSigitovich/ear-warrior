@@ -43,6 +43,8 @@ export interface AuthStore {
   anonymousSession(input: { deviceId: string; tokenHash: string; now: Date }): Promise<{ userId: string; created: boolean }>;
   /** The anonymous account that has had a session on this device, other than `exceptUserId`; null when none. */
   anonymousUserOf(deviceId: string, exceptUserId: string): Promise<string | null>;
+  /** True when there is an account (anonymous or not) with this id. */
+  userExists(userId: string): Promise<boolean>;
   sessionByToken(tokenHash: string): Promise<SessionInfo | null>;
   /** Revokes the session and closes the device's open link to its user. Unknown or revoked tokens are a no-op. */
   signOut(tokenHash: string, now: Date): Promise<void>;
