@@ -104,3 +104,18 @@ describe('prefetchOrder', () => {
     ]);
   });
 });
+
+describe('locked tunes (spec 025)', () => {
+  const lockedTune = (id: string, rank: number): LibraryTune => ({
+    ...tune(id, rank, 'e', { url: null, bytes: 0, sha256: '' }),
+    locked: true,
+  });
+  it('are never downloaded, and a locked flag wins even if a url were present', () => {
+    expect(needsDownload(lockedTune('camptown', 3), [], none)).toBe(false);
+    expect(needsDownload({ ...tune('x', 3, 'e'), locked: true }, [], none)).toBe(false);
+  });
+  it('are left out of the background fetch', () => {
+    const order = prefetchOrder([tune('a', 2, 'a'), lockedTune('camptown', 3)], 2, [], none);
+    expect(order.map((t) => t.id)).toEqual(['a']);
+  });
+});

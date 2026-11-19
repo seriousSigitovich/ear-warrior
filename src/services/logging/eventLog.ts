@@ -32,7 +32,13 @@ export type AppEventName =
   | 'daily_challenge_completed'
   | 'all_daily_challenges_completed'
   | 'streak_extended'
-  | 'session_end';
+  | 'session_end'
+  // Spec 025: the paywall. The server accepts them first (server/src/routes/events.ts).
+  | 'paywall_shown'
+  | 'paywall_dismissed'
+  | 'plan_selected'
+  | 'purchase_started'
+  | 'purchase_failed';
 
 /** A route as the funnel names it: `/` → `home`, `/sign-in` → `sign_in`. Pure. */
 export function screenFromPath(pathname: string): string {

@@ -18,11 +18,15 @@ export function noticeFor(s: {
   waiting: boolean;
   helpUnavailable: boolean;
   checkFailed: boolean;
+  /** The check was refused because the melody is part of Pro (spec 025). */
+  needsPro?: boolean;
 }): string | null {
   if (s.audioUnavailable)
     return 'This melody has not been downloaded yet. Connect to the internet and tap play.';
   if (s.waiting) return 'No connection. Your answer will be checked as soon as you are online.';
   if (s.helpUnavailable) return 'Hints need a connection. Try again when you are online.';
+  if (s.checkFailed && s.needsPro)
+    return 'This melody is part of Pro. Try one from the free levels.';
   if (s.checkFailed) return 'This melody changed and cannot be checked. Try the next one.';
   return null;
 }

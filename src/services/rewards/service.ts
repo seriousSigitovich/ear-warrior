@@ -103,7 +103,7 @@ export function createRewardsService({
   };
 
   /** Checks answered during the current flush, by id, for the caller that is waiting on one of them. */
-  const answered = new Map<string, PhraseResult | 'rejected'>();
+  const answered = new Map<string, PhraseResult | 'rejected' | 'locked'>();
 
   /** Run `use` with a token; if the server says the token is not valid, forget it and try once with a fresh identity. */
   async function withToken<T extends { kind: string }>(
@@ -129,7 +129,7 @@ export function createRewardsService({
       if (!out || out.kind === 'offline' || out.kind === 'unauthorized') return; // keep it, and everything after it, for later
       await queue.remove(item.checkId);
       if (out.kind === 'rejected') {
-        answered.set(item.checkId, 'rejected');
+        answered.set(item.checkId, out.locked ? 'locked' : 'rejected');
         continue;
       }
       answered.set(item.checkId, out.result);
@@ -197,6 +197,7 @@ export function createRewardsService({
       await flush();
       const done = answered.get(item.checkId);
       answered.delete(item.checkId);
+      if (done === 'locked') return { kind: 'rejected', locked: true };
       if (done === 'rejected') return { kind: 'rejected' };
       return done ? { kind: 'graded', result: done } : { kind: 'queued', checkId: item.checkId };
     },

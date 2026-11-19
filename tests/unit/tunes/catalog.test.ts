@@ -234,3 +234,88 @@ describe('the catalog service', () => {
     expect((await svc.load()).map((t) => t.id)).toEqual(['a']);
   });
 });
+
+describe('locked tunes and the learner token (spec 025)', () => {
+  const locked = (id: string) =>
+    entry(id, { level: 3, locked: true, audio_url: null, audio_sha256: null, audio_bytes: 0 });
+
+  it('a locked tune is kept, without a clip and without an answer', () => {
+    const t = parseTune({ ...locked('camptown'), answer: [60, 62, 64] })!;
+    expect(t.locked).toBe(true);
+    expect(t.audio).toEqual({ sha256: '', url: null, bytes: 0 });
+    expect(t.answer).toBeUndefined();
+    expect(t.rank).toBe(3);
+  });
+
+  it('a tune without a clip that is not marked locked is still left out', () => {
+    expect(parseTune(entry('x', { audio_url: null, audio_sha256: null }))).toBeNull();
+  });
+
+  it('a catalog may mix open and locked tunes', () => {
+    const tunes = parseCatalog(answer([entry('mary'), locked('camptown')]))!;
+    expect(tunes.map((t) => [t.id, Boolean(t.locked)])).toEqual([
+      ['mary', false],
+      ['camptown', true],
+    ]);
+  });
+
+  it('a locked tune survives being stored and loaded', async () => {
+    const kv = memoryKv();
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify(answer([entry('mary'), locked('camptown')])), {
+        status: 200,
+      })) as unknown as typeof fetch;
+    const svc = createCatalogService({ apiUrl: 'https://api.example', kv, fetchImpl, shipped: [] });
+    expect(await svc.refresh()).toBe(true);
+    const loaded = await createCatalogService({
+      apiUrl: 'https://api.example',
+      kv,
+      shipped: [],
+    }).load();
+    expect(loaded.find((t) => t.id === 'camptown')?.locked).toBe(true);
+    expect(loaded.find((t) => t.id === 'mary')?.locked).toBeUndefined();
+  });
+
+  it('sends the learner token when there is one, so a Pro learner gets the unlocked catalog', async () => {
+    const seen: Record<string, string>[] = [];
+    const fetchImpl = (async (_u: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers);
+      return new Response(JSON.stringify(answer([entry('mary')])), { status: 200 });
+    }) as unknown as typeof fetch;
+    const withToken = createCatalogService({
+      apiUrl: 'https://api.example',
+      kv: memoryKv(),
+      fetchImpl,
+      shipped: [],
+      getToken: async () => 'tok',
+    });
+    await withToken.refresh();
+    expect(seen[0].Authorization).toBe('Bearer tok');
+    const without = createCatalogService({
+      apiUrl: 'https://api.example',
+      kv: memoryKv(),
+      fetchImpl,
+      shipped: [],
+      getToken: async () => null,
+    });
+    await without.refresh();
+    expect(seen[1].Authorization).toBeUndefined();
+  });
+
+  it('a token that cannot be had does not stop the catalog', async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify(answer([entry('mary')])), {
+        status: 200,
+      })) as unknown as typeof fetch;
+    const svc = createCatalogService({
+      apiUrl: 'https://api.example',
+      kv: memoryKv(),
+      fetchImpl,
+      shipped: [],
+      getToken: async () => {
+        throw new Error('x');
+      },
+    });
+    expect(await svc.refresh()).toBe(true);
+  });
+});

@@ -150,8 +150,8 @@ export type CheckAnswer =
   | { kind: 'ok'; result: PhraseResult }
   /** The server was not reached (no network, a timeout, a 5xx): keep the check. */
   | { kind: 'offline' }
-  /** The server will never accept it (unknown tune or phrase, a bad body): drop it. */
-  | { kind: 'rejected' }
+  /** The server will never accept it (unknown tune or phrase, a bad body): drop it. `locked`: the tune needs Pro (spec 025). */
+  | { kind: 'rejected'; locked?: boolean }
   /** The session is not valid (an anonymous identity that was merged, a signed-out account). */
   | { kind: 'unauthorized' };
 
@@ -227,6 +227,8 @@ export function createRewardsClient(
         const result = parseResult(res.json, item.localDay);
         return result ? { kind: 'ok', result } : { kind: 'offline' };
       }
+      if (res.status === 403 && isObject(res.json) && res.json.error === 'locked')
+        return { kind: 'rejected', locked: true };
       return { kind: 'rejected' };
     },
 

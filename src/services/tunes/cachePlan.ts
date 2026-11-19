@@ -28,7 +28,7 @@ export function needsDownload(
   cached: readonly CachedFile[],
   bundledHashes: ReadonlyMap<string, string>,
 ): boolean {
-  if (tune.audio.url === null) return false;
+  if (tune.locked || tune.audio.url === null) return false;
   if (bundledHashes.get(tune.id) === tune.audio.sha256) return false;
   const file = cached.find((f) => f.name === cacheName(tune.id, tune.audio.sha256));
   return !file || file.bytes !== tune.audio.bytes;

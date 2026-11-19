@@ -14,6 +14,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { Session } from '../src/models';
 import { curatedMelody, historyFromAttempts, tuneIdOf } from '../src/services/melody/curated';
 import { catalogTune } from '../src/services/melody/catalog';
+import { usePro } from '../src/features/pro/usePro';
+import { canPlayLevel } from '../src/features/difficulty/access';
 import { MAX_RANK, MIN_RANK, getLevel, getLevelByRank } from '../src/services/melody/levels';
 import { scoreOf } from '../src/lib/review';
 import { getRewards } from '../src/services/rewards/instance';
@@ -103,7 +105,14 @@ export default function Practice() {
     tune?: string;
     resume?: string;
   }>();
-  const picked = useMemo(() => (tuneParam ? catalogTune(tuneParam) : null), [tuneParam]);
+  // Spec 025: a free learner's ladder stops at the free level, and a tune above it is not served (the server would refuse it).
+  const { access } = usePro();
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const picked = useMemo(() => {
+    const tune = tuneParam ? catalogTune(tuneParam) : null;
+    return tune && !tune.locked && canPlayLevel(tune.rank, accessRef.current) ? tune : null;
+  }, [tuneParam]);
   const pickedPending = useRef(picked !== null);
   // Melody ids served as picks: recorded like any tune, but they do not move the difficulty rank.
   const pickedMelodies = useRef(new Set<string>());
@@ -311,6 +320,7 @@ export default function Practice() {
         return curatedMelody(level, seed, undefined, mastered, recent);
       },
       adapts: (m) => !pickedMelodies.current.has(m.id),
+      access: () => accessRef.current,
       resumeOf: (m) =>
         bookmark && m.id === resumeServed.current && usablePlace(bookmark, phraseCount(m))
           ? { saves: bookmark.grades, startPhrase: resumeParam === '1' ? bookmark.phrase : 0 }
@@ -538,6 +548,7 @@ export default function Practice() {
     waiting: loop.waiting !== null,
     helpUnavailable: loop.helpUnavailable,
     checkFailed: loop.checkFailed,
+    needsPro: loop.needsPro,
   });
   const stuck = showFeedback && grade!.verdict !== 'correct' && shouldOfferHelp(loop.fails);
 

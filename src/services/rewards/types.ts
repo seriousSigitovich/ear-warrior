@@ -103,5 +103,5 @@ export type CheckOutcome =
   | { kind: 'graded'; result: PhraseResult }
   /** No answer yet (no network): the check is kept and sent when it can be; the result arrives through `onResult`. */
   | { kind: 'queued'; checkId: string }
-  /** The server will never accept this check (unknown tune or phrase): nothing was kept. */
-  | { kind: 'rejected' };
+  /** The server will never accept this check (unknown tune or phrase): nothing was kept. `locked`: the tune is part of Pro (spec 025). */
+  | { kind: 'rejected'; locked?: boolean };

@@ -15,7 +15,9 @@ import { requestSync } from '../src/services/sync/instance';
 import { getOrCreateDeviceId, keyValueOverRowStore } from '../src/lib/deviceId';
 import { KEY_VALUE_TABLE, defaultRowStore } from '../src/services/storage/db';
 import { getUpdater } from '../src/services/updates/launchUpdate';
-import { startTunes } from '../src/services/tunes/instance';
+import { refreshTunes, startTunes } from '../src/services/tunes/instance';
+import { startEntitlement } from '../src/services/billing/instance';
+import { useEntitlementForeground } from '../src/features/pro/usePro';
 import { startRewards } from '../src/services/rewards/instance';
 import { getDifficultyRepository } from '../src/features/difficulty/difficultyRepository';
 import { effectiveRank } from '../src/features/difficulty/adapt';
@@ -116,6 +118,8 @@ function useTunesReady(): boolean {
       .finally(() => {
         if (cancelled) return;
         startRewards();
+        // Spec 025: what the learner may open can change (a purchase, a lapse): the library is then asked for again.
+        startEntitlement(() => void refreshTunes(level));
         setReady(true);
       });
     return () => {
@@ -128,6 +132,7 @@ function useTunesReady(): boolean {
 function RootLayout() {
   const tunesReady = useTunesReady();
   useOtaUpdate();
+  useEntitlementForeground();
   useAuthLifecycle();
   useSentryUser();
   // One launch of the app = one `app_open`; day-2 return is read off these server-side.

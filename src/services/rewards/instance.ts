@@ -39,6 +39,11 @@ export function getRewards(): RewardsService {
   return (shared ??= build()).service;
 }
 
+/** Who the server knows this install as (the account, else a device-only identity): the token to ask it things with. */
+export function getIdentity(): Identity {
+  return (shared ??= build()).identity;
+}
+
 let started = false;
 
 /** At launch: show the last standing from the device, send what is waiting, ask for the standing, send old progress once. */

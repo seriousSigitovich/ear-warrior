@@ -19,6 +19,8 @@ export interface CatalogTune {
   played: boolean;
   /** Best score so far (0–100); null until played. */
   bestPct: number | null;
+  /** Spec 025: above the free level for a learner without Pro; it cannot be played. */
+  locked: boolean;
 }
 
 export interface CatalogLevel {
@@ -48,6 +50,7 @@ export function libraryCatalog(
       tempoBpm: t.tempoBpm,
       played: best.has(t.id),
       bestPct: best.get(t.id) ?? null,
+      locked: t.locked === true,
     };
     levels.set(t.rank, [...(levels.get(t.rank) ?? []), tune]);
   });
@@ -99,17 +102,19 @@ export interface IntervalPick {
 
 /**
  * Tunes to practise a kind of move on: those fullest of it (by share of their moves), no more than
- * one level above the highest the learner has played, with tunes not yet played at 100% first.
+ * one level above the highest the learner has played, with tunes not yet played at 100% first. Locked tunes are never
+ * offered, and with `maxLevel` (a free learner's last free level) nothing above it is either.
  */
 export function tunesForInterval(
   kind: IntervalKind,
   attempts: readonly Pick<Attempt, 'melodyId' | 'noteResults'>[],
   limit = 3,
+  maxLevel: number = Number.POSITIVE_INFINITY,
 ): IntervalPick[] {
   const tunes = libraryCatalog(attempts).flatMap((l) => l.tunes);
   const reached = Math.max(MIN_RANK, ...tunes.filter((t) => t.played).map((t) => t.rank));
   return tunes
-    .filter((t) => t.rank <= reached + 1)
+    .filter((t) => t.rank <= reached + 1 && t.rank <= maxLevel && !t.locked)
     .map((tune) => {
       const moves = tuneIntervals(tune.id)!;
       const count = moves.counts[kind] ?? 0;

@@ -1,6 +1,6 @@
 import { NoteResult } from '../../../src/models';
-import { getLibrary } from '../../../src/services/tunes/library';
-import { installTestLibrary } from '../../support/testLibrary';
+import { getLibrary, setLibrary } from '../../../src/services/tunes/library';
+import { TEST_TUNES, installTestLibrary } from '../../support/testLibrary';
 import {
   catalogTune,
   libraryCatalog,
@@ -105,5 +105,40 @@ describe('library catalog', () => {
 
   test('an unknown id is not in the catalog', () => {
     expect(catalogTune('nosuchtune')).toBeNull();
+  });
+});
+
+describe('locked tunes and free picks (spec 025)', () => {
+  const lockAbove = (level: number) =>
+    setLibrary(
+      TEST_TUNES.map((t) =>
+        t.rank > level ? { ...t, locked: true, audio: { sha256: '', url: null, bytes: 0 } } : t,
+      ),
+    );
+  afterEach(installTestLibrary);
+
+  test('the catalog says which tunes are locked', () => {
+    lockAbove(2);
+    const levels = libraryCatalog([]);
+    for (const l of levels) {
+      for (const t of l.tunes) expect(t.locked).toBe(l.rank > 2);
+    }
+  });
+
+  test('picks never include a locked tune', () => {
+    lockAbove(2);
+    // a learner who played everything the free levels have, so higher tunes are "reachable"
+    const perfect = libraryCatalog([])
+      .flatMap((l) => l.tunes)
+      .filter((t) => t.rank <= 2)
+      .map((t) => ({ melodyId: `${t.id}-x`, noteResults: [note(0, true)] }));
+    const picks = tunesForInterval('step:down', perfect, 100);
+    expect(picks.length).toBeGreaterThan(0);
+    expect(picks.every((p) => !p.tune.locked && p.tune.rank <= 2)).toBe(true);
+  });
+
+  test('with a free level given, nothing above it is offered even if unlocked', () => {
+    const picks = tunesForInterval('step:down', [], 100, 1);
+    expect(picks.every((p) => p.tune.rank <= 1)).toBe(true);
   });
 });

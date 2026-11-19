@@ -2,6 +2,7 @@
 // is called once at launch: it fills the library from what the device already has (fast, offline) and then, without
 // blocking anything, asks the server for a newer catalog, drops clips that are no longer wanted and fetches the next ones.
 import { keyValueOverRowStore } from '../../lib/deviceId';
+import { getIdentity } from '../rewards/instance';
 import { KEY_VALUE_TABLE, defaultRowStore } from '../storage/db';
 import { createAudioCache, type AudioCache } from './audioCache';
 import { createCatalogService, type CatalogService } from './catalog';
@@ -23,6 +24,8 @@ function getCatalog(): CatalogService {
     apiUrl: API_URL,
     kv: keyValueOverRowStore(defaultRowStore(), KEY_VALUE_TABLE),
     shipped: SHIPPED_TUNES,
+    // Spec 025: a Pro learner's catalog has every tune unlocked; the server knows who asks by the token.
+    getToken: () => getIdentity().token(),
   }));
 }
 
@@ -40,6 +43,20 @@ export function startTunes(level: () => Promise<number>): Promise<void> {
       await getAudioCache().prefetch(tunes, await level());
     })().catch(() => undefined);
   })());
+}
+
+/**
+ * Ask the server for the catalog again (the learner's Pro changed, so which tunes are locked did): the library is replaced
+ * when it differs, and the clips of `level` (when given) are fetched for tunes that just opened.
+ */
+export async function refreshTunes(level?: () => Promise<number>): Promise<void> {
+  try {
+    const svc = getCatalog();
+    if (await svc.refresh()) setLibrary(await svc.load());
+    if (level) await getAudioCache().prefetch(getLibrary(), await level());
+  } catch {
+    // the catalog stays as it was
+  }
 }
 
 /** Fetch the clips of `level` and the next one (the level in use changed). */

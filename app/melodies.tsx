@@ -3,7 +3,7 @@
 // at any time — an old one again, or one further up without waiting for the level to get there. A melody
 // the learner left half-way (spec 017) says where, and has a Continue button that opens it at that phrase;
 // tapping the row opens it from the start, where "Skip to phrase N" jumps ahead.
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '../src/components/common/Screen';
@@ -11,6 +11,8 @@ import { Kicker } from '../src/components/common/Kicker';
 import { useHistory } from '../src/features/progress/useHistory';
 import { useMelodyProgress } from '../src/features/progress/useMelodyProgress';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
+import { usePro } from '../src/features/pro/usePro';
+import { lockedLevelsText } from '../src/lib/proCopy';
 import { usablePlace, type MelodyPlaceRow } from '../src/lib/melodyProgress';
 import { CatalogTune, libraryCatalog, tuneAsk } from '../src/services/melody/catalog';
 import { colors, font, radius, textAlpha, withAlpha } from '../src/theme/nocturne';
@@ -26,14 +28,18 @@ function TuneRow({
   onPress: () => void;
   onContinue: () => void;
 }) {
-  const status = tune.bestPct === null ? 'New' : `${tune.bestPct}%`;
+  const status = tune.locked ? 'Pro' : tune.bestPct === null ? 'New' : `${tune.bestPct}%`;
   const stopped = place ? `Phrase ${place.phrase + 1} of ${place.phrases}` : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${tune.name}. ${tuneAsk(tune)}. ${
-        tune.bestPct === null ? 'Not played yet' : `Best score ${tune.bestPct} percent`
-      }${stopped ? `. Stopped at ${stopped.toLowerCase()}` : ''}`}
+      accessibilityLabel={
+        tune.locked
+          ? `${tune.name}. ${tuneAsk(tune)}. Locked, part of Pro`
+          : `${tune.name}. ${tuneAsk(tune)}. ${
+              tune.bestPct === null ? 'Not played yet' : `Best score ${tune.bestPct} percent`
+            }${stopped ? `. Stopped at ${stopped.toLowerCase()}` : ''}`
+      }
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -50,11 +56,12 @@ function TuneRow({
             styles.status,
             tune.bestPct === null && styles.statusNew,
             tune.bestPct === 100 && styles.statusPerfect,
+            tune.locked && styles.statusLocked,
           ]}
         >
           {status}
         </Text>
-        {place ? (
+        {place && !tune.locked ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Continue ${tune.name} from phrase ${place.phrase + 1}`}
@@ -79,6 +86,9 @@ export default function Melodies() {
   const { attempts } = useHistory();
   const places = useMelodyProgress();
   const library = useLibraryVersion(); // the list is the catalog: redraw when a newer one arrives
+  // Spec 025: tunes above the free level are listed, marked, and not playable without Pro.
+  const { access } = usePro();
+  const [notice, setNotice] = useState<string | null>(null);
   const sections = useMemo(
     () =>
       libraryCatalog(attempts).map((level) => ({
@@ -104,6 +114,11 @@ export default function Melodies() {
             <Text style={styles.lead}>
               Play any melody, in any order: go back to an old one or jump ahead.
             </Text>
+            {notice ? (
+              <Text style={styles.notice} accessibilityRole="alert">
+                {notice}
+              </Text>
+            ) : null}
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -118,7 +133,11 @@ export default function Melodies() {
           <TuneRow
             tune={item}
             place={usableFor(places.get(item.id), item.phrases)}
-            onPress={() => router.push({ pathname: '/practice', params: { tune: item.id } })}
+            onPress={() =>
+              item.locked
+                ? setNotice(lockedLevelsText(access.freeMaxLevel))
+                : router.push({ pathname: '/practice', params: { tune: item.id } })
+            }
             onContinue={() =>
               router.push({ pathname: '/practice', params: { tune: item.id, resume: '1' } })
             }
@@ -187,5 +206,7 @@ const styles = StyleSheet.create({
   status: { color: colors.warm, fontSize: 14, fontWeight: font.weightHeading },
   statusNew: { color: textAlpha[45], fontWeight: '400' },
   statusPerfect: { color: colors.accent },
+  statusLocked: { color: colors.accent, fontWeight: font.weightHeading },
+  notice: { color: colors.warm, fontSize: 13, lineHeight: 19, marginTop: 10 },
   gap: { height: 8 },
 });

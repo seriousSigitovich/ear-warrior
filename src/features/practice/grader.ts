@@ -23,8 +23,8 @@ export type GraderOutcome =
   | GradedOutcome
   /** The server could not be reached: the check is kept and answered later through `onAnswered`. */
   | { kind: 'queued'; checkId: string }
-  /** The server will never accept this check. */
-  | { kind: 'rejected' };
+  /** The server will never accept this check. `locked`: the tune is part of Pro (spec 025). */
+  | { kind: 'rejected'; locked?: boolean };
 
 /** What the server paid for a phrase the app had already graded itself; it arrives after the result was shown. */
 export interface LateReward {

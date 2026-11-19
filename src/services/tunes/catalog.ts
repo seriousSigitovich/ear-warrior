@@ -25,6 +25,7 @@ export function parseTune(raw: unknown): LibraryTune | null {
     scale,
     moves,
     answer,
+    locked,
     audio_url: url,
     audio_sha256: sha,
     audio_bytes: bytes,
@@ -36,14 +37,18 @@ export function parseTune(raw: unknown): LibraryTune | null {
     return null;
   if (!Array.isArray(beats) || !beats.every((b) => typeof b === 'number' && b > 0)) return null;
   if (beats.length !== (phrases as number[]).reduce((a, b) => a + b, 0)) return null;
-  if (
-    typeof url !== 'string' ||
-    !/^https:\/\//.test(url) ||
-    typeof sha !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(sha)
-  )
-    return null;
-  if (!isInt(bytes, 1)) return null;
+  // A locked tune (spec 025) is listed without a clip; every other tune must say where its clip is and how to recognise it.
+  const isLocked = locked === true;
+  if (!isLocked) {
+    if (
+      typeof url !== 'string' ||
+      !/^https:\/\//.test(url) ||
+      typeof sha !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(sha)
+    )
+      return null;
+    if (!isInt(bytes, 1)) return null;
+  }
   const counts =
     isObject(moves) && isObject(moves.counts)
       ? (moves.counts as LibraryTune['moves']['counts'])
@@ -63,8 +68,11 @@ export function parseTune(raw: unknown): LibraryTune | null {
     beats: beats as number[],
     scale: typeof scale === 'string' ? scale : '',
     moves: { counts, total },
-    ...(fits ? { answer: answer as number[] } : {}),
-    audio: { sha256: sha, url, bytes },
+    ...(fits && !isLocked ? { answer: answer as number[] } : {}),
+    ...(isLocked ? { locked: true } : {}),
+    audio: isLocked
+      ? { sha256: '', url: null, bytes: 0 }
+      : { sha256: sha as string, url: url as string, bytes: bytes as number },
   };
 }
 
@@ -92,6 +100,8 @@ interface Deps {
   kv: KeyValueStore;
   fetchImpl?: typeof fetch;
   shipped: readonly LibraryTune[];
+  /** Spec 025: the learner's session token, so a Pro learner's catalog has its tunes unlocked. Optional: a free view needs none. */
+  getToken?: () => Promise<string | null>;
 }
 
 export function createCatalogService({
@@ -99,6 +109,7 @@ export function createCatalogService({
   kv,
   fetchImpl = fetch,
   shipped,
+  getToken,
 }: Deps): CatalogService {
   async function stored(): Promise<Snapshot | null> {
     try {
@@ -120,11 +131,15 @@ export function createCatalogService({
       if (!apiUrl) return false;
       try {
         const have = await stored();
+        const token = await getToken?.().catch(() => null);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
         try {
           const res = await fetchImpl(`${apiUrl.replace(/\/$/, '')}/api/melodies`, {
-            headers: have ? { 'If-None-Match': `"${have.etag}"` } : {},
+            headers: {
+              ...(have ? { 'If-None-Match': `"${have.etag}"` } : {}),
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
             signal: controller.signal,
           });
           if (res.status === 304 || !res.ok) return false;
@@ -159,6 +174,7 @@ function parseSaved(raw: unknown): LibraryTune | null {
     scale: raw.scale,
     moves: raw.moves,
     answer: raw.answer,
+    locked: raw.locked,
     audio_url: a.url,
     audio_sha256: a.sha256,
     audio_bytes: a.bytes,

@@ -29,6 +29,7 @@ import { weekDays } from '../src/lib/streak';
 import { useRewards } from '../src/features/rewards/useRewards';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
 import { tunesForInterval } from '../src/services/melody/catalog';
+import { usePro } from '../src/features/pro/usePro';
 import { colors, font, radius, textAlpha, withAlpha } from '../src/theme/nocturne';
 
 export default function Progress() {
@@ -36,6 +37,7 @@ export default function Progress() {
   const { attempts, melodies, loading } = useHistory();
   const game = useRewards();
   const library = useLibraryVersion(); // the tunes to practise come from the catalog
+  const { access } = usePro();
 
   const insight = useMemo(() => {
     const map = intervalStats(noteEvents(attempts, melodies));
@@ -43,9 +45,17 @@ export default function Progress() {
     return {
       mapped: map.stats.length > 0,
       weakest,
-      picks: weakest ? tunesForInterval(weakest.kind, attempts) : [],
+      // Spec 025: a free learner is only sent to tunes they can play.
+      picks: weakest
+        ? tunesForInterval(
+            weakest.kind,
+            attempts,
+            3,
+            access.limited ? access.freeMaxLevel : undefined,
+          )
+        : [],
     };
-  }, [attempts, melodies, library]);
+  }, [attempts, melodies, library, access.limited, access.freeMaxLevel]);
 
   const { mapped, weakest, picks } = insight;
   const challengesDone = game?.challenges.filter((c) => c.completed).length ?? 0;

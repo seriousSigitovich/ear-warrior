@@ -35,5 +35,7 @@ export interface LibraryTune {
    * play at once, offline (the server still re-grades every check for XP). Absent for every other tune.
    */
   answer?: number[];
+  /** Spec 025: a tune above the free level, seen by a learner without Pro. It has no clip and cannot be played. */
+  locked?: boolean;
   audio: TuneAudio;
 }

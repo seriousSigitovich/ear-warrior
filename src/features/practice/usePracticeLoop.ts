@@ -18,12 +18,13 @@ import {
   Melody,
 } from '../../models';
 import { MIN_RANK, getLevel, getLevelByRank } from '../../services/melody/levels';
+import { DEFAULT_DIFFICULTY_SETTINGS, effectiveRank, toAttemptOutcome } from '../difficulty/adapt';
 import {
-  DEFAULT_DIFFICULTY_SETTINGS,
-  applyAttempt,
-  effectiveRank,
-  toAttemptOutcome,
-} from '../difficulty/adapt';
+  FULL_ACCESS,
+  applyAttemptWithAccess,
+  effectiveSettings,
+  type LevelAccess,
+} from '../difficulty/access';
 import { TuneHistory, tuneIdOf } from '../../services/melody/curated';
 import { DifficultySettingsRepository } from '../../services/storage/repositories';
 import { beatMs, scheduleMelody } from '../../lib/schedule';
@@ -103,6 +104,13 @@ export interface PracticeLoopDeps {
   seed: () => number;
   /** Persisted difficulty state (FR-011b). */
   difficulty: DifficultySettingsRepository;
+  /**
+   * Spec 025: what the ladder may do for this learner right now — a free learner is Adaptive and stops at the free level.
+   * Absent: no limit. Read when a level is picked and when an attempt is folded in, so it is always the current one.
+   */
+  access?: () => LevelAccess;
+  /** Spec 025 (plan D1): a free learner finished the free levels — the ladder would have gone above them. */
+  onLadderBlocked?: () => void;
   /**
    * Record a finished tune (FR-012): one attempt for the whole tune, made of the first try at each of
    * its phrases. Supplied by the screen, which owns the session and the repositories.
@@ -240,6 +248,8 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
   const [helpUnavailable, setHelpUnavailable] = useState(false);
   // The server refused the check (the tune changed under the learner): the phrase cannot be graded.
   const [checkFailed, setCheckFailed] = useState(false);
+  // The refusal was because the tune is part of Pro (spec 025), not because it changed.
+  const [needsPro, setNeedsPro] = useState(false);
   const melodyRef = useRef<Melody | null>(null);
   // Bumped whenever a replay ends early (stop, a tap, check, next): a clip's promise resolves on its
   // own clock, so a replay only clears the flag if nothing has superseded it meanwhile.
@@ -256,7 +266,14 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
   const answerRef = useRef(answer);
   answerRef.current = answer;
 
-  const level = useMemo(() => getLevelByRank(effectiveRank(settings)), [settings]);
+  // The access in effect (spec 025); read through a ref inside callbacks so they always see the current one.
+  const access = deps.access?.() ?? FULL_ACCESS;
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const level = useMemo(
+    () => getLevelByRank(effectiveRank(effectiveSettings(settings, access))),
+    [settings, access.limited, access.freeMaxLevel],
+  );
   // Same reason as settingsRef: callbacks read the level in effect at the moment they run.
   const levelRef = useRef(level);
   levelRef.current = level;
@@ -347,16 +364,17 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
   const adapt = useCallback(
     async (result: AttemptGrade) => {
       const before = settingsRef.current;
-      const next = applyAttempt(before, toAttemptOutcome(result, false));
+      const { settings: next, blocked } = applyAttemptWithAccess(before, toAttemptOutcome(result, false), accessRef.current);
+      if (blocked) deps.onLadderBlocked?.();
       if (next === before) return;
 
-      const from = effectiveRank(before);
-      const to = effectiveRank(next);
+      const from = effectiveRank(effectiveSettings(before, accessRef.current));
+      const to = effectiveRank(effectiveSettings(next, accessRef.current));
       setSettings(next);
       setRankChange(to === from ? null : { from, to, direction: to > from ? 'up' : 'down' });
       await deps.difficulty.save(next);
     },
-    [deps.difficulty],
+    [deps],
   );
 
   const speedNow = useCallback(() => deps.speed?.() ?? 1, [deps]);
@@ -464,7 +482,7 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
    * and a new tune from there. A retry never lowers the rank by itself (FR-011a); this is asked for.
    */
   const easier = useCallback(async () => {
-    const before = settingsRef.current;
+    const before = effectiveSettings(settingsRef.current, accessRef.current);
     const rank = effectiveRank(before);
     if (rank > MIN_RANK) {
       const after =
@@ -770,6 +788,7 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
     const index = phraseIndex;
     setPhase('grading');
     setCheckFailed(false);
+    setNeedsPro(false);
     const detected = tapsToDetected(taps);
     const outcome = await deps.grader.check({ melody, phraseIndex: index, phrase, detected });
     if (tuneTokenRef.current !== token) return; // the learner moved on while the answer was on its way
@@ -782,6 +801,7 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
     }
     if (outcome.kind === 'rejected') {
       setCheckFailed(true);
+      setNeedsPro(outcome.locked === true);
       setPhase('awaitingInput');
       return;
     }
@@ -813,6 +833,7 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
       waiting,
       helpUnavailable,
       checkFailed,
+      needsPro,
       next,
       easier,
       replay,
@@ -859,6 +880,7 @@ export function usePracticeLoop(deps: PracticeLoopDeps) {
       waiting,
       helpUnavailable,
       checkFailed,
+      needsPro,
       pause,
       resume,
       seek,

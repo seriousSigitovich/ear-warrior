@@ -18,6 +18,9 @@ import { DifficultyMode, DifficultySettings } from '../src/models';
 import { MAX_RANK, MIN_RANK } from '../src/services/melody/levels';
 import { levelSummary } from '../src/services/melody/curated';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
+import { usePro } from '../src/features/pro/usePro';
+import { effectiveSettings } from '../src/features/difficulty/access';
+import { FIXED_MODE_LOCKED } from '../src/lib/proCopy';
 import {
   DEFAULT_DIFFICULTY_SETTINGS,
   effectiveRank,
@@ -42,6 +45,9 @@ const RANKS = Array.from({ length: MAX_RANK - MIN_RANK + 1 }, (_, i) => MIN_RANK
 export default function Settings() {
   const [repo] = useState(getDifficultyRepository);
   const [settings, setSettings] = useState<DifficultySettings>(DEFAULT_DIFFICULTY_SETTINGS);
+  // Spec 025: Fixed mode and the level picker are Pro's. A free learner sees them locked and is told what they get instead.
+  const { access } = usePro();
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,10 +68,13 @@ export default function Settings() {
     [repo],
   );
 
-  const rank = effectiveRank(settings);
+  // What is in effect: for a free learner Adaptive at no more than the free level, whatever is saved.
+  const view = effectiveSettings(settings, access);
+  const rank = effectiveRank(view);
   useLibraryVersion(); // the level summary reads the catalog
   const summary = levelSummary(rank);
-  const fixed = settings.mode === 'fixed';
+  const fixed = view.mode === 'fixed';
+  const locked = access.limited;
 
   return (
     <Screen edges={['bottom']}>
@@ -80,9 +89,14 @@ export default function Settings() {
             onPress={() => commit(setMode(settings, 'adaptive' as DifficultyMode))}
           />
           <SegOption
-            label="Fixed"
+            label={locked ? 'Fixed · Pro' : 'Fixed'}
             active={fixed}
-            onPress={() => commit(setMode(settings, 'fixed' as DifficultyMode))}
+            locked={locked}
+            onPress={() =>
+              locked
+                ? setNotice(FIXED_MODE_LOCKED)
+                : commit(setMode(settings, 'fixed' as DifficultyMode))
+            }
             last
           />
         </View>
@@ -93,15 +107,27 @@ export default function Settings() {
               key={r}
               rank={r}
               state={r < rank ? 'done' : r === rank ? 'current' : 'todo'}
-              onPress={() => commit(setMode(setFixedRank(settings, r), 'fixed' as DifficultyMode))}
+              locked={locked}
+              onPress={() =>
+                locked
+                  ? setNotice(FIXED_MODE_LOCKED)
+                  : commit(setMode(setFixedRank(settings, r), 'fixed' as DifficultyMode))
+              }
             />
           ))}
         </View>
         <Text style={styles.ladderCaption}>
           {fixed
             ? `Level ${rank} of ${MAX_RANK} — tap to change`
-            : `Level ${rank} of ${MAX_RANK} — adjusts as you practice. Tap a level to fix it.`}
+            : locked
+              ? `Level ${rank} of ${MAX_RANK} — adjusts as you practice.`
+              : `Level ${rank} of ${MAX_RANK} — adjusts as you practice. Tap a level to fix it.`}
         </Text>
+        {notice ? (
+          <Text style={styles.notice} accessibilityRole="alert">
+            {notice}
+          </Text>
+        ) : null}
 
         <Card style={styles.levelCard}>
           <Text style={styles.cardKicker}>Current level</Text>
@@ -241,16 +267,19 @@ function SegOption({
   active,
   onPress,
   last,
+  locked,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
   last?: boolean;
+  locked?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected: active }}
+      accessibilityHint={locked ? 'Part of Pro' : undefined}
       onPress={onPress}
       style={[styles.segOpt, !last && styles.segDivider, active && styles.segActive]}
     >
@@ -263,10 +292,12 @@ function LevelDot({
   rank,
   state,
   onPress,
+  locked,
 }: {
   rank: number;
   state: 'done' | 'current' | 'todo';
   onPress: () => void;
+  locked?: boolean;
 }) {
   const dot =
     state === 'current' ? styles.dotCurrent : state === 'done' ? styles.dotDone : styles.dotTodo;
@@ -277,7 +308,9 @@ function LevelDot({
       accessibilityRole="radio"
       accessibilityState={{ selected: state === 'current' }}
       accessibilityLabel={`Level ${rank} of ${MAX_RANK}`}
-      accessibilityHint="Sets the fixed difficulty level"
+      accessibilityHint={
+        locked ? 'Choosing a level is part of Pro' : 'Sets the fixed difficulty level'
+      }
       onPress={onPress}
       style={styles.dotTarget}
     >
@@ -348,6 +381,7 @@ const styles = StyleSheet.create({
     borderColor: colors.divider,
   },
   ladderCaption: { color: textAlpha[60], fontSize: 13, marginBottom: 24 },
+  notice: { color: colors.warm, fontSize: 13, lineHeight: 19, marginTop: -12, marginBottom: 24 },
 
   levelCard: { padding: 16, gap: 10 },
   cardKicker: { color: colors.accent, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
