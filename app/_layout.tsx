@@ -160,6 +160,8 @@ function RootLayout() {
         <Stack.Screen name="challenges" />
         <Stack.Screen name="journey" />
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="level-finished" options={{ headerShown: false }} />
         <Stack.Screen name="first-melody" options={{ headerShown: false }} />
       </Stack>
     </SafeAreaProvider>

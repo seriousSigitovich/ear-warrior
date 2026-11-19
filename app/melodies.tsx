@@ -3,7 +3,7 @@
 // at any time — an old one again, or one further up without waiting for the level to get there. A melody
 // the learner left half-way (spec 017) says where, and has a Continue button that opens it at that phrase;
 // tapping the row opens it from the start, where "Skip to phrase N" jumps ahead.
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '../src/components/common/Screen';
@@ -11,8 +11,7 @@ import { Kicker } from '../src/components/common/Kicker';
 import { useHistory } from '../src/features/progress/useHistory';
 import { useMelodyProgress } from '../src/features/progress/useMelodyProgress';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
-import { usePro } from '../src/features/pro/usePro';
-import { lockedLevelsText } from '../src/lib/proCopy';
+import { useOpenPaywall } from '../src/features/pro/paywallNav';
 import { usablePlace, type MelodyPlaceRow } from '../src/lib/melodyProgress';
 import { CatalogTune, libraryCatalog, tuneAsk } from '../src/services/melody/catalog';
 import { colors, font, radius, textAlpha, withAlpha } from '../src/theme/nocturne';
@@ -86,9 +85,8 @@ export default function Melodies() {
   const { attempts } = useHistory();
   const places = useMelodyProgress();
   const library = useLibraryVersion(); // the list is the catalog: redraw when a newer one arrives
-  // Spec 025: tunes above the free level are listed, marked, and not playable without Pro.
-  const { access } = usePro();
-  const [notice, setNotice] = useState<string | null>(null);
+  // Spec 025: tunes above the free level are listed, marked, and open the paywall when tapped.
+  const openPaywall = useOpenPaywall();
   const sections = useMemo(
     () =>
       libraryCatalog(attempts).map((level) => ({
@@ -114,11 +112,6 @@ export default function Melodies() {
             <Text style={styles.lead}>
               Play any melody, in any order: go back to an old one or jump ahead.
             </Text>
-            {notice ? (
-              <Text style={styles.notice} accessibilityRole="alert">
-                {notice}
-              </Text>
-            ) : null}
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -135,7 +128,7 @@ export default function Melodies() {
             place={usableFor(places.get(item.id), item.phrases)}
             onPress={() =>
               item.locked
-                ? setNotice(lockedLevelsText(access.freeMaxLevel))
+                ? openPaywall('locked_melody')
                 : router.push({ pathname: '/practice', params: { tune: item.id } })
             }
             onContinue={() =>
@@ -207,6 +200,5 @@ const styles = StyleSheet.create({
   statusNew: { color: textAlpha[45], fontWeight: '400' },
   statusPerfect: { color: colors.accent },
   statusLocked: { color: colors.accent, fontWeight: font.weightHeading },
-  notice: { color: colors.warm, fontSize: 13, lineHeight: 19, marginTop: 10 },
   gap: { height: 8 },
 });

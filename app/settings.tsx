@@ -19,8 +19,8 @@ import { MAX_RANK, MIN_RANK } from '../src/services/melody/levels';
 import { levelSummary } from '../src/services/melody/curated';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
 import { usePro } from '../src/features/pro/usePro';
+import { useOpenPaywall } from '../src/features/pro/paywallNav';
 import { effectiveSettings } from '../src/features/difficulty/access';
-import { FIXED_MODE_LOCKED } from '../src/lib/proCopy';
 import {
   DEFAULT_DIFFICULTY_SETTINGS,
   effectiveRank,
@@ -47,7 +47,7 @@ export default function Settings() {
   const [settings, setSettings] = useState<DifficultySettings>(DEFAULT_DIFFICULTY_SETTINGS);
   // Spec 025: Fixed mode and the level picker are Pro's. A free learner sees them locked and is told what they get instead.
   const { access } = usePro();
-  const [notice, setNotice] = useState<string | null>(null);
+  const openPaywall = useOpenPaywall();
 
   useEffect(() => {
     let cancelled = false;
@@ -94,7 +94,7 @@ export default function Settings() {
             locked={locked}
             onPress={() =>
               locked
-                ? setNotice(FIXED_MODE_LOCKED)
+                ? openPaywall('fixed_mode')
                 : commit(setMode(settings, 'fixed' as DifficultyMode))
             }
             last
@@ -110,7 +110,7 @@ export default function Settings() {
               locked={locked}
               onPress={() =>
                 locked
-                  ? setNotice(FIXED_MODE_LOCKED)
+                  ? openPaywall('fixed_mode')
                   : commit(setMode(setFixedRank(settings, r), 'fixed' as DifficultyMode))
               }
             />
@@ -123,11 +123,6 @@ export default function Settings() {
               ? `Level ${rank} of ${MAX_RANK} — adjusts as you practice.`
               : `Level ${rank} of ${MAX_RANK} — adjusts as you practice. Tap a level to fix it.`}
         </Text>
-        {notice ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice}
-          </Text>
-        ) : null}
 
         <Card style={styles.levelCard}>
           <Text style={styles.cardKicker}>Current level</Text>
@@ -381,7 +376,6 @@ const styles = StyleSheet.create({
     borderColor: colors.divider,
   },
   ladderCaption: { color: textAlpha[60], fontSize: 13, marginBottom: 24 },
-  notice: { color: colors.warm, fontSize: 13, lineHeight: 19, marginTop: -12, marginBottom: 24 },
 
   levelCard: { padding: 16, gap: 10 },
   cardKicker: { color: colors.accent, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },

@@ -10,11 +10,12 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Session } from '../src/models';
 import { curatedMelody, historyFromAttempts, tuneIdOf } from '../src/services/melody/curated';
 import { catalogTune } from '../src/services/melody/catalog';
 import { usePro } from '../src/features/pro/usePro';
+import { showLevelFinishedOnce } from '../src/features/pro/paywallNav';
 import { canPlayLevel } from '../src/features/difficulty/access';
 import { MAX_RANK, MIN_RANK, getLevel, getLevelByRank } from '../src/services/melody/levels';
 import { scoreOf } from '../src/lib/review';
@@ -106,6 +107,7 @@ export default function Practice() {
     resume?: string;
   }>();
   // Spec 025: a free learner's ladder stops at the free level, and a tune above it is not served (the server would refuse it).
+  const router = useRouter();
   const { access } = usePro();
   const accessRef = useRef(access);
   accessRef.current = access;
@@ -321,6 +323,8 @@ export default function Practice() {
       },
       adapts: (m) => !pickedMelodies.current.has(m.id),
       access: () => accessRef.current,
+      // Plan D1: a free learner who finishes the free levels sees the "level finished" screen once.
+      onLadderBlocked: () => void showLevelFinishedOnce(() => router.push('/level-finished')),
       resumeOf: (m) =>
         bookmark && m.id === resumeServed.current && usablePlace(bookmark, phraseCount(m))
           ? { saves: bookmark.grades, startPhrase: resumeParam === '1' ? bookmark.phrase : 0 }
@@ -428,6 +432,7 @@ export default function Practice() {
       resumeParam,
       melodyProgress,
       kv,
+      router,
     ],
   );
 

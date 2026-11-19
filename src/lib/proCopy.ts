@@ -7,7 +7,3 @@ export function lockedLevelsText(freeMaxLevel: number, maxLevel = 9): string {
     ? `Level ${maxLevel} is part of Pro.`
     : `Levels ${freeMaxLevel + 1}–${maxLevel} are part of Pro.`;
 }
-
-/** What the locked Fixed switch and level picker say: the thing is Pro's, and what the learner has instead. */
-export const FIXED_MODE_LOCKED =
-  'Choosing a level by hand is part of Pro. Adaptive mode picks the level for you.';

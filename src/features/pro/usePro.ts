@@ -2,7 +2,7 @@
 // ask again. Nothing here unlocks anything — the server refuses locked content whatever a screen shows.
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { getEntitlement } from '../../services/billing/instance';
+import { getEntitlement, getPurchaseFlow } from '../../services/billing/instance';
 import { isProNow, type EntitlementInfo } from '../../services/billing/entitlement';
 import { levelAccess, type LevelAccess } from '../difficulty/access';
 
@@ -42,10 +42,11 @@ export function usePro(): ProState {
 export function useEntitlementForeground(): void {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active')
-        void getEntitlement()
-          .refresh()
-          .catch(() => undefined);
+      if (state !== 'active') return;
+      void getEntitlement()
+        .refresh()
+        .then(() => getPurchaseFlow()?.retryPending())
+        .catch(() => undefined);
     });
     return () => sub.remove();
   }, []);

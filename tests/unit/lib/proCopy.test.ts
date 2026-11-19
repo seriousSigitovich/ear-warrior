@@ -1,4 +1,4 @@
-import { FIXED_MODE_LOCKED, lockedLevelsText } from '../../../src/lib/proCopy';
+import { lockedLevelsText } from '../../../src/lib/proCopy';
 
 describe('proCopy', () => {
   it('names the locked levels', () => {
@@ -7,8 +7,5 @@ describe('proCopy', () => {
   });
   it('a single locked level is not a range', () => {
     expect(lockedLevelsText(8)).toBe('Level 9 is part of Pro.');
-  });
-  it('the Fixed message says what to do instead', () => {
-    expect(FIXED_MODE_LOCKED).toMatch(/Adaptive/);
   });
 });
