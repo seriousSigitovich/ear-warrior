@@ -1,4 +1,5 @@
 // Anonymous identities and their merge into an account at sign-in (spec 024, FR-021), through Fastify's inject.
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -38,6 +39,7 @@ beforeEach(async () => {
     ledger: createMemoryLedgerStore(),
     challengeStore: createMemoryChallengeStore(),
     tunes,
+    billing: createMemoryBillingStore(),
     now: () => NOW,
     logger: false,
   });

@@ -55,3 +55,17 @@ test('rejects nested or oversized props', () => {
   const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`k${i}`, i]));
   assert.equal(EventBody.safeParse({ ...base, props: many }).success, false);
 });
+
+test('accepts the paywall events with their props (spec 025)', () => {
+  const events: [string, Record<string, number | string | boolean>][] = [
+    ['paywall_shown', { reason: 'level_finished' }],
+    ['paywall_shown', { reason: 'fixed_mode' }],
+    ['paywall_dismissed', { reason: 'locked_level' }],
+    ['plan_selected', { plan: 'yearly' }],
+    ['purchase_started', { plan: 'monthly' }],
+    ['purchase_failed', { plan: 'yearly', why: 'cancelled' }],
+  ];
+  for (const [name, props] of events) {
+    assert.equal(EventBody.safeParse({ ...base, name, props }).success, true, name);
+  }
+});

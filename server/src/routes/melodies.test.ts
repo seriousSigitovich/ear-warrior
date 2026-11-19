@@ -2,6 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildApp } from '../app.js';
+import { createMemoryStore } from '../auth/memoryStore.js';
+import { createRecordingMailer } from '../auth/mailer.js';
+import { hashToken } from '../auth/tokens.js';
+import { grantByOwner } from '../billing/entitlement.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
+import { TUNES } from '../tunes/library.data.js';
 import { createMemoryTuneStore } from '../tunes/memoryStore.js';
 import { seedTunes } from '../tunes/seed.js';
 
@@ -13,7 +19,8 @@ async function make() {
     await tunes.setAudio(id, { url: `https://blob.example/${id}.m4a`, sha256: id.charAt(0).repeat(64), bytes: 1000 }, T0);
     await tunes.setHidden(id, false, T0);
   }
-  return { tunes, app: buildApp({ logger: false, tunes }) };
+  const billing = createMemoryBillingStore();
+  return { tunes, billing, app: buildApp({ logger: false, tunes, billing }) };
 }
 
 test('lists the visible tunes without notes, no login needed', async () => {
@@ -54,7 +61,7 @@ test('a store failure answers 502 and leaks nothing', async () => {
   tunes.list = async () => {
     throw new Error('db down');
   };
-  const res = await buildApp({ logger: false, tunes }).inject({ method: 'GET', url: '/api/melodies' });
+  const res = await buildApp({ logger: false, tunes, billing: createMemoryBillingStore() }).inject({ method: 'GET', url: '/api/melodies' });
   assert.equal(res.statusCode, 502);
   assert.deepEqual(res.json(), { ok: false, error: 'store_failed' });
 });
@@ -66,4 +73,90 @@ test('only levels 1–2 carry their answer: the app grades those itself, every o
   const list = (await app.inject({ method: 'GET', url: '/api/melodies' })).json().tunes as { id: string; answer?: number[]; phrases: number[] }[];
   for (const t of list.filter((x) => x.id !== 'nocturne')) assert.equal(t.answer?.length, t.phrases.reduce((a, b) => a + b, 0), t.id);
   assert.equal('answer' in list.find((t) => t.id === 'nocturne')!, false);
+});
+
+// ---- Spec 025: what a free learner sees once the paywall is enforced ----
+
+const NOW = new Date('2026-11-20T10:00:00Z');
+const DEV = 'dev_00000000000000000000000000000001';
+const low = TUNES.find((t) => t.rank === 1)!.id;
+const high = TUNES.find((t) => t.rank === 3)!.id;
+
+async function makeEnforced() {
+  const tunes = createMemoryTuneStore();
+  await seedTunes(tunes, NOW);
+  for (const id of [low, high]) {
+    await tunes.setAudio(id, { url: `https://blob.example/${id}.m4a`, sha256: id.charAt(0).repeat(64), bytes: 1000 }, NOW);
+    await tunes.setHidden(id, false, NOW);
+  }
+  const billing = createMemoryBillingStore();
+  await billing.setSetting('paywall_enforced', true, NOW);
+  const store = createMemoryStore();
+  const app = buildApp({
+    logger: false,
+    tunes,
+    billing,
+    now: () => NOW,
+    auth: { store, mailer: createRecordingMailer(), now: () => NOW, config: () => ({ pepper: 'p' }), randomCode: () => 1 },
+  });
+  const login = async (email: string, token: string) => {
+    const r = await store.signIn({ email, deviceId: DEV, tokenHash: hashToken(token), now: NOW });
+    return { userId: r.userId, headers: { authorization: `Bearer ${token}` } };
+  };
+  return { app, billing, login };
+}
+
+const byId = (res: { json(): { tunes: { id: string }[] } }, id: string) => res.json().tunes.find((t) => t.id === id) as Record<string, unknown>;
+
+test('enforced: a request without a token gets the free view, the high tune locked without audio', async () => {
+  const { app } = await makeEnforced();
+  const res = await app.inject({ method: 'GET', url: '/api/melodies' });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().enforced, true);
+  assert.equal(res.json().free_max_level, 2);
+  const hi = byId(res, high);
+  assert.equal(hi.locked, true);
+  assert.equal(hi.audio_url, null);
+  assert.equal(hi.audio_sha256, null);
+  assert.equal(hi.audio_bytes, 0);
+  assert.ok(!('answer' in hi));
+  const lo = byId(res, low);
+  assert.equal(lo.locked, false);
+  assert.equal(typeof lo.audio_url, 'string');
+  assert.ok(!res.body.includes(`${high}.m4a`), 'the locked tune audio url must not be in the response');
+});
+
+test('enforced: a free account and a broken token are both the free view', async () => {
+  const { app, login } = await makeEnforced();
+  const { headers } = await login('free@x.co', 'tokfree');
+  assert.equal(byId(await app.inject({ method: 'GET', url: '/api/melodies', headers }), high).locked, true);
+  assert.equal(byId(await app.inject({ method: 'GET', url: '/api/melodies', headers: { authorization: 'Bearer nope' } }), high).locked, true);
+});
+
+test('enforced: a Pro account sees every tune unlocked with its audio', async () => {
+  const { app, billing, login } = await makeEnforced();
+  const { userId, headers } = await login('pro@x.co', 'tokpro');
+  await billing.putEntitlement(grantByOwner({ userId, reason: 'test', until: null, now: NOW }));
+  const hi = byId(await app.inject({ method: 'GET', url: '/api/melodies', headers }), high);
+  assert.equal(hi.locked, false);
+  assert.equal(hi.audio_url, `https://blob.example/${high}.m4a`);
+});
+
+test('enforced: the etag of a free answer is never the etag of a Pro answer, so a free cache cannot get a 304 for Pro', async () => {
+  const { app, billing, login } = await makeEnforced();
+  const { userId, headers } = await login('pro2@x.co', 'tokpro2');
+  const free = await app.inject({ method: 'GET', url: '/api/melodies' });
+  await billing.putEntitlement(grantByOwner({ userId, reason: 'test', until: null, now: NOW }));
+  const pro = await app.inject({ method: 'GET', url: '/api/melodies', headers });
+  assert.notEqual(free.headers.etag, pro.headers.etag);
+  const stale = await app.inject({ method: 'GET', url: '/api/melodies', headers: { ...headers, 'if-none-match': free.headers.etag as string } });
+  assert.equal(stale.statusCode, 200);
+  assert.equal(free.headers.vary, 'authorization');
+});
+
+test('not enforced: nothing is locked and the response says so', async () => {
+  const { app } = await make();
+  const res = await app.inject({ method: 'GET', url: '/api/melodies' });
+  assert.equal(res.json().enforced, false);
+  assert.ok(res.json().tunes.every((t: { locked: boolean }) => t.locked === false));
 });

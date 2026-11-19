@@ -32,6 +32,12 @@ export const EVENT_NAMES = [
   'all_daily_challenges_completed',
   'streak_extended',
   'session_end',
+  // Spec 025: the paywall. Deploy before the app that sends them.
+  'paywall_shown',
+  'paywall_dismissed',
+  'plan_selected',
+  'purchase_started',
+  'purchase_failed',
 ] as const;
 
 // Matches AppEventPayload on the client (src/services/logging/eventLog.ts).

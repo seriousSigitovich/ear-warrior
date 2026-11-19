@@ -11,6 +11,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   date,
@@ -373,3 +374,42 @@ export const dailyXp = pgTable(
   },
   (t) => ({ pk: primaryKey({ columns: [t.userId, t.localDay] }) }),
 );
+
+/** Spec 025: who is Pro — one row per account and source (`store` or `owner`). */
+export const entitlements = pgTable(
+  'entitlements',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    plan: text('plan').notNull(),
+    status: text('status').notNull(),
+    since: timestamp('since', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    willRenew: boolean('will_renew').notNull().default(false),
+    reason: text('reason'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.userId, t.source] }) }),
+);
+
+/** Spec 025: every store event RevenueCat reported; `event_id` makes the webhook idempotent. */
+export const storeEvents = pgTable('store_events', {
+  eventId: text('event_id').primaryKey(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  type: text('type').notNull(),
+  plan: text('plan'),
+  priceMicros: bigint('price_micros', { mode: 'number' }),
+  currency: text('currency'),
+  priceUsdMicros: bigint('price_usd_micros', { mode: 'number' }),
+  isTrial: boolean('is_trial').notNull().default(false),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Spec 025: owner-editable switches (`free_max_level`, `paywall_enforced`). */
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

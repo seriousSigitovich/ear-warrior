@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { buildApp } from '../app.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
 import { createMemoryTuneStore } from '../tunes/memoryStore.js';
 import type { TuneStore } from '../tunes/store.js';
 
@@ -26,6 +27,7 @@ function make(tunes: TuneStore = createMemoryTuneStore()) {
   const app = buildApp({
     logger: false,
     tunes,
+    billing: createMemoryBillingStore(),
     tuneAudio: async (id, bytes, sha256) => {
       uploads.push({ id, bytes: bytes.length, sha256 });
       return `https://blob.example/tunes/${id}-${sha256.slice(0, 8)}.m4a`;

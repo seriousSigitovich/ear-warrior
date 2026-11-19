@@ -13,6 +13,7 @@ import { hashToken, parseBearer } from '../auth/tokens.js';
 import { challengesFor, isValidDate, type DailyChallenge } from '../challenges/daily.js';
 import { evaluateChallenges } from '../challenges/evaluate.js';
 import type { ChallengeStore } from '../challenges/override.js';
+import type { Access } from '../billing/access.js';
 import { PASS_ACCURACY, RANKS } from '../game/config.js';
 import { gradePhrase, type PhraseGrade } from '../game/grade.js';
 import { rankOf, rankUp } from '../game/rank.js';
@@ -28,6 +29,8 @@ export interface PhraseDeps {
   auth: AuthStore;
   tunes: TuneStore;
   ledger: LedgerStore;
+  /** Spec 025: who may play which level. */
+  access: Access;
   /** The owner's manual challenge days (spec 020); without one, or when it fails, the generator is used. */
   challenges?: ChallengeStore;
   now?: () => Date;
@@ -99,7 +102,7 @@ const payoutView = (check: StoredCheck) => ({
 });
 
 export function registerPhrase(app: FastifyInstance, deps: PhraseDeps): void {
-  const { auth, tunes, ledger, challenges, now = () => new Date() } = deps;
+  const { auth, tunes, ledger, access, challenges, now = () => new Date() } = deps;
 
   async function userOf(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
     const token = parseBearer(req.headers.authorization);
@@ -116,13 +119,18 @@ export function registerPhrase(app: FastifyInstance, deps: PhraseDeps): void {
     return reply.status(502).send({ ok: false, error: 'store_failed' });
   };
 
-  /** The visible tune and the phrase's answer notes, or the refusal that has been sent. */
-  async function phraseOf(tuneId: string, phrase: number, reply: FastifyReply): Promise<{ tune: Tune; answer: number[] } | null> {
+  /** The visible tune and the phrase's answer notes, or the refusal that has been sent (unknown tune, or a locked level — spec 025). */
+  async function phraseOf(userId: string, tuneId: string, phrase: number, reply: FastifyReply): Promise<{ tune: Tune; answer: number[] } | null> {
     const tune = await tunes.get(tuneId);
     const answers = tune && isVisible(tune) ? phraseMidis(tune.notes, tune.phrases) : null;
     const answer = answers?.[phrase];
     if (!tune || !answer) {
       void reply.status(404).send({ ok: false, error: 'unknown_tune' });
+      return null;
+    }
+    const refusal = await access.gate(userId, tune.level);
+    if (refusal) {
+      void reply.status(403).send({ ok: false, error: 'locked', level: refusal.level, free_max_level: refusal.freeMaxLevel });
       return null;
     }
     return { tune, answer };
@@ -188,7 +196,7 @@ export function registerPhrase(app: FastifyInstance, deps: PhraseDeps): void {
     const b = body.data;
     try {
       const t = now();
-      const found = await phraseOf(b.tune_id, b.phrase, reply);
+      const found = await phraseOf(userId, b.tune_id, b.phrase, reply);
       if (!found) return reply;
       const day = boundedDay(b.local_day, t);
       const checkedAt = new Date(Math.min(Date.parse(b.checked_at), t.getTime() + CLOCK_SKEW_MS));
@@ -226,7 +234,7 @@ export function registerPhrase(app: FastifyInstance, deps: PhraseDeps): void {
     const body = RevealBody.safeParse(req.body);
     if (!body.success) return reply.status(400).send({ ok: false, error: 'bad_request' });
     try {
-      const found = await phraseOf(body.data.tune_id, body.data.phrase, reply);
+      const found = await phraseOf(userId, body.data.tune_id, body.data.phrase, reply);
       if (!found) return reply;
       await ledger.recordEvent(userId, body.data.tune_id, body.data.phrase, 'hint', now());
       return { ok: true, first_midi: found.answer[0] };
@@ -241,7 +249,7 @@ export function registerPhrase(app: FastifyInstance, deps: PhraseDeps): void {
     const body = RevealBody.safeParse(req.body);
     if (!body.success) return reply.status(400).send({ ok: false, error: 'bad_request' });
     try {
-      const found = await phraseOf(body.data.tune_id, body.data.phrase, reply);
+      const found = await phraseOf(userId, body.data.tune_id, body.data.phrase, reply);
       if (!found) return reply;
       await ledger.recordEvent(userId, body.data.tune_id, body.data.phrase, 'answer', now());
       return { ok: true, notes: found.answer };

@@ -6,6 +6,9 @@ import { buildApp } from '../app.js';
 import { createMemoryStore } from '../auth/memoryStore.js';
 import { createRecordingMailer } from '../auth/mailer.js';
 import { hashToken } from '../auth/tokens.js';
+import { grantByOwner } from '../billing/entitlement.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
+import type { BillingStore } from '../billing/store.js';
 import { createMemoryChallengeStore } from '../challenges/memoryStore.js';
 import { createMemoryLedgerStore } from '../progress/ledgerMemoryStore.js';
 import type { LedgerStore } from '../progress/ledger.js';
@@ -23,6 +26,7 @@ const DEV = 'dev_00000000000000000000000000000001';
 let app: FastifyInstance;
 let tunes: TuneStore;
 let ledger: LedgerStore;
+let billing: BillingStore;
 let auth: { authorization: string };
 let userId: string;
 let seq = 0;
@@ -41,6 +45,7 @@ beforeEach(async () => {
   }
   await tunes.setHidden('mary', true, NOW); // a hidden tune
   ledger = createMemoryLedgerStore();
+  billing = createMemoryBillingStore();
   const store = createMemoryStore();
   app = buildApp({
     auth: { store, mailer: createRecordingMailer(), now: () => NOW, config: () => ({ pepper: 'p' }), randomCode: () => 1 },
@@ -48,6 +53,7 @@ beforeEach(async () => {
     challengeStore: createMemoryChallengeStore(),
     tunes,
     ledger,
+    billing,
     now: () => NOW,
     logger: false,
   });
@@ -221,6 +227,7 @@ test('challenges are paid from accepted phrases, once, and the all-done bonus wi
     challengeStore,
     tunes,
     ledger: createMemoryLedgerStore(),
+    billing: createMemoryBillingStore(),
     now: () => NOW,
     logger: false,
   });
@@ -329,4 +336,44 @@ test('legacy import: the daily cap and the level multiplier apply, nothing is pa
   const res = await legacy([old(hard.id, 0, 100), old('nope', 0, 100)]);
   assert.equal(res.json().imported, 1);
   assert.ok(res.json().total_xp >= 300);
+});
+
+// ---- Spec 025: the gate. Levels above the free level need Pro once the paywall is enforced. ----
+
+const tuneAtLevel = (level: number): string => TUNES.find((t) => t.rank === level && t.id !== 'hiddentune')!.id;
+const enforce = async (on = true) => billing.setSetting('paywall_enforced', on, NOW);
+
+test('gate: while the paywall is not enforced a level-3 tune plays like any other', async () => {
+  const res = await perfect(tuneAtLevel(3), 0);
+  assert.equal(res.statusCode, 200, res.body);
+});
+
+test('gate: enforced, a free learner is refused a level-3 check, hint and answer with nothing recorded (SC-003)', async () => {
+  await enforce();
+  const tune = tuneAtLevel(3);
+  const c = await perfect(tune, 0);
+  assert.equal(c.statusCode, 403, c.body);
+  assert.deepEqual(c.json(), { ok: false, error: 'locked', level: 3, free_max_level: 2 });
+  const h = await post('/api/phrase/hint', { tune_id: tune, phrase: 0 });
+  assert.equal(h.statusCode, 403);
+  assert.equal(h.json().error, 'locked');
+  assert.ok(!h.body.includes('first_midi'), 'the hint must not leak');
+  const a = await post('/api/phrase/answer', { tune_id: tune, phrase: 0 });
+  assert.equal(a.statusCode, 403);
+  assert.ok(!a.body.includes('notes'), 'the answer must not leak');
+  assert.equal((await ledger.totals(userId)).totalXp, 0);
+  assert.equal((await ledger.phraseRecords(userId)).length, 0);
+});
+
+test('gate: enforced, levels 1 and 2 still play for a free learner', async () => {
+  await enforce();
+  assert.equal((await perfect(tuneAtLevel(1), 0)).statusCode, 200);
+  assert.equal((await perfect(tuneAtLevel(2), 0)).statusCode, 200);
+});
+
+test('gate: enforced, a Pro learner plays level 3 and above', async () => {
+  await enforce();
+  await billing.putEntitlement(grantByOwner({ userId, reason: 'test', until: null, now: NOW }));
+  assert.equal((await perfect(tuneAtLevel(3), 0)).statusCode, 200);
+  assert.equal((await perfect(tuneAtLevel(9), 0)).statusCode, 200);
 });

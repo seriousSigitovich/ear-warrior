@@ -4,12 +4,12 @@ All tables are created by idempotent DDL at server boot (`server/src/db/ddl.ts`)
 
 ## `entitlements` — who is Pro
 
-One row per account that has ever been Pro.
+One row per account **and source** (`store` = Google Play via RevenueCat, `owner` = a grant by the owner): primary key `(user_id, source)`, so a store subscription and an owner grant can sit side by side.
 
 | Column | Type | Notes |
 |---|---|---|
-| `user_id` | uuid PK, → `users.id` ON DELETE CASCADE | an anonymous account counts |
-| `source` | text | `store` (Google Play via RevenueCat) or `owner` (grant) |
+| `user_id` | uuid, → `users.id` ON DELETE CASCADE (PK with `source`) | an anonymous account counts |
+| `source` | text (PK with `user_id`) | `store` (Google Play via RevenueCat) or `owner` (grant) |
 | `plan` | text | `yearly` \| `monthly` \| `owner` |
 | `status` | text | `trial` \| `active` \| `grace` \| `expired` |
 | `since` | timestamptz | first became Pro (this period) |
@@ -18,7 +18,7 @@ One row per account that has ever been Pro.
 | `reason` | text null | owner grant note (`beta`, `tester`, ...) |
 | `updated_at` | timestamptz | |
 
-**Rule (pure, `entitlement.ts`)**: an account is Pro when `status` ∈ {`trial`,`active`,`grace`} and (`expires_at` is null or in the future). A store row is never overwritten by an older event (compare the event time). An owner grant and a store row are both kept in one row by `source`; the store row wins while it is active, otherwise the owner grant applies. Revoke sets `status = expired`.
+**Rule (pure, `entitlement.ts`)**: an account is Pro when `status` ∈ {`trial`,`active`,`grace`} and (`expires_at` is null or in the future). A store row is never overwritten by an older event (compare the event time with the row's `updated_at`). The account is Pro when any of its rows is live; for reporting, the store row is shown before the owner grant. Revoke sets `status = expired` and keeps the grant's reason.
 
 **Transitions**: trial → active (first payment) → active (renewal) → grace (billing problem) → active | expired; active → active with `will_renew = false` (cancelled) → expired at `expires_at`; any → expired on refund/chargeback.
 
@@ -36,6 +36,7 @@ Append-only; one row per RevenueCat event.
 | `currency` | text null | ISO code |
 | `price_usd_micros` | bigint null | as RevenueCat reports |
 | `is_trial` | boolean | |
+| `expires_at` | timestamptz null | end of the period the event reports |
 | `occurred_at` | timestamptz | from the event |
 | `received_at` | timestamptz | default now |
 

@@ -319,6 +319,44 @@ export async function applyDdl(sql: Sql): Promise<void> {
       primary key (user_id, local_day)
     );
 
+    -- Spec 025: who is Pro. One row per account and source (store = Google Play via RevenueCat, owner = a grant).
+    create table if not exists entitlements (
+      user_id     uuid not null references users (id) on delete cascade,
+      source      text not null check (source in ('store','owner')),
+      plan        text not null check (plan in ('yearly','monthly','owner')),
+      status      text not null check (status in ('trial','active','grace','expired')),
+      since       timestamptz not null,
+      expires_at  timestamptz,
+      will_renew  boolean not null default false,
+      reason      text,
+      updated_at  timestamptz not null,
+      primary key (user_id, source)
+    );
+
+    -- Spec 025: what the store told us, one row per RevenueCat event (event_id makes the webhook idempotent).
+    create table if not exists store_events (
+      event_id          text primary key,
+      user_id           uuid references users (id) on delete set null,
+      type              text not null,
+      plan              text,
+      price_micros      bigint,
+      currency          text,
+      price_usd_micros  bigint,
+      is_trial          boolean not null default false,
+      occurred_at       timestamptz not null,
+      expires_at        timestamptz,
+      received_at       timestamptz not null default now()
+    );
+    create index if not exists store_events_user_idx on store_events (user_id);
+    create index if not exists store_events_time_idx on store_events (occurred_at);
+
+    -- Spec 025: owner-editable switches (free_max_level, paywall_enforced).
+    create table if not exists app_settings (
+      key         text primary key,
+      value       jsonb not null,
+      updated_at  timestamptz not null default now()
+    );
+
     -- Owner's view: attempt_log with the account each row belongs to (data-model.md "Attribution rule").
     -- A row before a device's first link belongs to whoever linked first; otherwise to the link that was
     -- open at its time; a gap after sign-out is anonymous (user_id / email are null).

@@ -15,6 +15,11 @@ import { registerAuthGoogle } from './routes/authGoogle.js';
 import { registerAnalytics } from './routes/analytics.js';
 import { registerAdminIndex } from './admin/indexPage.js';
 import { registerMelodies } from './routes/melodies.js';
+import { registerEntitlement } from './routes/entitlement.js';
+import { createAccess } from './billing/access.js';
+import { createPgBillingStore } from './billing/pgStore.js';
+import { createSettings } from './billing/settings.js';
+import type { BillingStore } from './billing/store.js';
 import { registerPhrase } from './routes/phrase.js';
 import { registerAdminRecompute } from './routes/adminRecompute.js';
 import { createPgLedgerStore } from './progress/ledgerPgStore.js';
@@ -44,6 +49,8 @@ export interface BuildOptions {
   tunes?: TuneStore;
   /** Replaces the Postgres XP ledger behind /api/progress/phrase (tests pass an in-memory one). */
   ledger?: LedgerStore;
+  /** Replaces the Postgres store of entitlements, store events and the owner's switches (tests pass an in-memory one). */
+  billing?: BillingStore;
   /** Replaces the Vercel Blob upload of tune audio (tests). */
   tuneAudio?: TuneAudioUploader;
   /** Clock of the admin tune calls (tests). */
@@ -106,11 +113,20 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
   registerChallenges(app, { ...opts.challenges, store: challengeStore });
   registerAdminChallenges(app, challengeStore, opts.challenges?.now);
   const tuneStore = opts.tunes ?? createPgTuneStore(db);
-  registerMelodies(app, tuneStore);
+  const billing = opts.billing ?? createPgBillingStore(db);
+  const access = createAccess({
+    store: billing,
+    settings: createSettings(billing, opts.now ?? (() => new Date())),
+    now: opts.now ?? (() => new Date()),
+    onError: (err, what) => app.log.error({ err: (err as Error).message }, what),
+  });
+  registerMelodies(app, tuneStore, { auth: auth.store, access });
+  registerEntitlement(app, { auth: auth.store, store: billing, access, now: opts.now });
   registerPhrase(app, {
     auth: auth.store,
     tunes: tuneStore,
     ledger,
+    access,
     challenges: challengeStore,
     now: opts.now,
   });
