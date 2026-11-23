@@ -156,3 +156,18 @@ test('the page renders for the owner with the current switches and the forms', a
   assert.match(res.body, /paywall_enforced/);
   assert.match(res.body, /grant-beta/);
 });
+
+test('test users: set by email, read back as ids, replaced as a whole, unknown email refused', async () => {
+  const a = await account('a@x.co');
+  const b = await account('b@x.co');
+  assert.deepEqual((await app.inject({ method: 'GET', url: '/admin/billing/test-users', headers: AUTH })).json(), { ok: true, user_ids: [], takes_effect_within_s: 60 });
+  const set = await post('/admin/billing/test-users', { emails: ['A@x.co', 'b@x.co'] });
+  assert.equal(set.statusCode, 200);
+  assert.deepEqual(set.json().user_ids, [a, b]);
+  assert.deepEqual(await billing.getSetting('paywall_test_users'), [a, b]);
+  assert.equal((await post('/admin/billing/test-users', { emails: ['a@x.co', 'nobody@x.co'] })).statusCode, 404);
+  assert.deepEqual(await billing.getSetting('paywall_test_users'), [a, b]); // an unknown email changes nothing
+  assert.deepEqual((await post('/admin/billing/test-users', { emails: [] })).json().user_ids, []);
+  assert.equal((await post('/admin/billing/test-users', { emails: 'a@x.co' })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'POST', url: '/admin/billing/test-users', payload: { emails: [] } })).statusCode, 401);
+});

@@ -94,6 +94,11 @@ test('the real state is reported even while enforcement is on, with the switches
   assert.equal(b.pro, false);
 });
 
+test('a test user sees enforced:true while the global switch is off', async () => {
+  await billing.setSetting('paywall_test_users', [userId], NOW);
+  assert.equal((await get()).json().enforced, true);
+});
+
 // ---- POST /api/entitlement/refresh ----
 
 const post = () => app.inject({ method: 'POST', url: '/api/entitlement/refresh', headers });

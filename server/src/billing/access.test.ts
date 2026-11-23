@@ -88,3 +88,37 @@ describe('catalogView', () => {
     assert.equal((await make(broken).catalogView(FREE)).enforced, false);
   });
 });
+
+describe('test users (enforcement for named accounts while the switch is off)', () => {
+  const TESTER = '00000000-0000-0000-0000-00000000000c';
+
+  beforeEach(async () => {
+    await store.setSetting('paywall_test_users', [TESTER], T0);
+    access = make();
+  });
+
+  test('a test user is gated like an enforced free learner; others are untouched', async () => {
+    assert.deepEqual(await access.gate(TESTER, 3), { level: 3, freeMaxLevel: 2 });
+    assert.equal(await access.gate(TESTER, 2), null);
+    assert.equal(await access.gate(FREE, 9), null);
+  });
+
+  test('a Pro test user keeps every level', async () => {
+    await store.setSetting('paywall_test_users', [PRO], T0);
+    access = make();
+    assert.equal(await access.gate(PRO, 9), null);
+  });
+
+  test('the catalog view and the settings answer enforced only for the test user', async () => {
+    assert.deepEqual(await access.catalogView(TESTER), { enforced: true, freeMaxLevel: 2, pro: false });
+    assert.equal((await access.catalogView(FREE)).enforced, false);
+    assert.equal((await access.catalogView(null)).enforced, false);
+    assert.equal((await access.settingsFor(TESTER)).enforced, true);
+    assert.equal((await access.settingsFor(FREE)).enforced, false);
+  });
+
+  test('fails open when the list cannot be read', async () => {
+    const broken: BillingStore = { ...store, getSetting: async () => { throw new Error('db down'); } };
+    assert.equal(await make(broken).gate(TESTER, 9), null);
+  });
+});

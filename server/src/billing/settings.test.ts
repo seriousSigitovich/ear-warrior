@@ -59,3 +59,15 @@ test('the free level cannot go below the levels whose answers ship in the app, n
 test('the default free level is not below the levels whose answers ship in the app (research R13)', () => {
   assert.ok(DEFAULT_SETTINGS.freeMaxLevel >= LOCAL_ANSWER_MAX_LEVEL);
 });
+
+test('test users: none by default, stored ids read back, junk ignored, cache dropped on set', async () => {
+  const store = createMemoryBillingStore();
+  const s = createSettings(store, () => T0);
+  assert.deepEqual(await s.testUsers(), []);
+  assert.deepEqual(await s.setTestUsers(['u1', 'u2']), ['u1', 'u2']);
+  assert.deepEqual(await s.testUsers(), ['u1', 'u2']);
+  await store.setSetting('paywall_test_users', 'nope', T0);
+  assert.deepEqual(await createSettings(store, () => T0).testUsers(), []);
+  await store.setSetting('paywall_test_users', ['ok', 5, null], T0);
+  assert.deepEqual(await createSettings(store, () => T0).testUsers(), ['ok']);
+});

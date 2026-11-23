@@ -37,7 +37,7 @@ export function registerEntitlement(app: FastifyInstance, deps: EntitlementDeps)
   }
 
   async function bodyFor(userId: string) {
-    const [rows, settings] = await Promise.all([store.entitlementsOf(userId), access.settings()]);
+    const [rows, settings] = await Promise.all([store.entitlementsOf(userId), access.settingsFor(userId)]);
     const v = viewOf(rows, now());
     return {
       ok: true,

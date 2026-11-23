@@ -21,6 +21,8 @@ export interface CatalogView {
 export interface Access {
   /** The current switches; the unenforced defaults when they cannot be read. */
   settings(): Promise<AppSettings>;
+  /** The switches as this account sees them: `enforced` is also true for a test user while the global switch is off. */
+  settingsFor(userId: string): Promise<AppSettings>;
   /** Null when the account may use a tune of `level`; otherwise what to tell it. */
   gate(userId: string, level: number): Promise<Refusal | null>;
   /** The view the catalog is built for; a missing account is a free learner. */
@@ -47,6 +49,16 @@ export function createAccess(deps: AccessDeps): Access {
     }
   }
 
+  /** The test accounts; none when the list cannot be read (fail open, like everything here). */
+  async function readTesters(): Promise<string[]> {
+    try {
+      return await settings.testUsers();
+    } catch (err) {
+      onError?.(err, 'billing test users unreadable, ignoring them');
+      return [];
+    }
+  }
+
   /** True when the account is Pro; also true (fail open) when that cannot be found out. */
   async function proOrUnknown(userId: string): Promise<boolean> {
     try {
@@ -60,14 +72,20 @@ export function createAccess(deps: AccessDeps): Access {
   return {
     settings: readSettings,
 
-    async gate(userId, level) {
+    async settingsFor(userId) {
       const s = await readSettings();
+      if (s.enforced) return s;
+      return (await readTesters()).includes(userId) ? { ...s, enforced: true } : s;
+    },
+
+    async gate(userId, level) {
+      const s = await this.settingsFor(userId);
       if (!s.enforced || level <= s.freeMaxLevel) return null;
       return (await proOrUnknown(userId)) ? null : { level, freeMaxLevel: s.freeMaxLevel };
     },
 
     async catalogView(userId) {
-      const s = await readSettings();
+      const s = userId ? await this.settingsFor(userId) : await readSettings();
       if (!s.enforced) return { enforced: false, freeMaxLevel: s.freeMaxLevel, pro: false };
       const pro = userId ? await proOrUnknown(userId) : false;
       return { enforced: true, freeMaxLevel: s.freeMaxLevel, pro };
