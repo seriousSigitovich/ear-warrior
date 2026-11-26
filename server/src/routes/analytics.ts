@@ -10,7 +10,7 @@ export function registerAnalytics(app: FastifyInstance, load: () => Promise<Anal
     if (!authorize(req, reply)) return reply;
     const view = parseView(req.query as Record<string, unknown>);
     const data = await load();
-    const html = renderAnalyticsPage(buildUsers(data), new Date(), view, data.totals);
+    const html = renderAnalyticsPage(buildUsers(data), new Date(), view, data.totals, data.payments);
     return reply.header('cache-control', 'no-store').type('text/html; charset=utf-8').send(html);
   });
   for (const old of ['/admin/users', '/admin/funnel']) {

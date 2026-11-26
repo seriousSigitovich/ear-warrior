@@ -168,9 +168,9 @@ description: "Task list for spec 025 — Pro tier and paywall"
 
 **Independent Test**: go through the paywall on a test account; each step shows once within 5 minutes and re-sending a webhook event adds nothing.
 
-- [ ] T061 [P] [US5] Write failing tests in `server/src/analytics/payments.test.ts` for a pure `paymentsReport(events, storeEvents, period)`: devices per paywall reason (shown / dismissed), plan chosen, purchase started, failed; store events by type and plan; rates between steps; trial→paid conversion counted only over trials older than 7 days; revenue (USD, purchases and renewals minus refunds) by plan; owner grants excluded from every rate
-- [ ] T062 [US5] Implement `server/src/analytics/payments.ts` (T061) and the Postgres reads in `server/src/analytics/report.ts` (distinct devices per paywall event from `app_events`; rows from `store_events`)
-- [ ] T063 [US5] Render the Payments section in `server/src/analytics/page.ts` (same period control as the page; counts, rates, revenue; empty state "no paywall events yet"), with a rendering test in `server/src/analytics/page.test.ts`
+- [x] T061 [P] [US5] Write failing tests in `server/src/analytics/payments.test.ts` for a pure `paymentsReport(events, storeEvents, period)`: devices per paywall reason (shown / dismissed), plan chosen, purchase started, failed; store events by type and plan; rates between steps; trial→paid conversion counted only over trials older than 7 days; revenue (USD, purchases and renewals minus refunds) by plan; owner grants excluded from every rate
+- [x] T062 [US5] Implement `server/src/analytics/payments.ts` (T061) and the Postgres reads in `server/src/analytics/report.ts` (distinct devices per paywall event from `app_events`; rows from `store_events`)
+- [x] T063 [US5] Render the Payments section in `server/src/analytics/page.ts` (same period control as the page; counts, rates, revenue; empty state "no paywall events yet"), with a rendering test in `server/src/analytics/page.test.ts`
 - [ ] T064 [US5] Hand-check (quickstart §6, SC-006): each step appears once within 5 minutes and a repeated webhook event leaves the numbers unchanged
 
 ---

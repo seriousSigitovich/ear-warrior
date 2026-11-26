@@ -2,7 +2,9 @@
 // each device belongs to, and the server's own XP and phrase-check counts per account. Counts only — no audio,
 // no attempt content. No query takes a parameter (a Date cannot be one behind the production pooler, DB_PREPARE=false).
 import { sql } from '../db/client.js';
+import type { StoreEvent } from '../billing/entitlement.js';
 import type { AccountFacts, AnalyticsData, DeviceFacts, ServerTotals, TuneFacts } from './model.js';
+import { PAYWALL_EVENTS, type PaymentsInput, type PaywallEvent, type PaywallEventName } from './payments.js';
 
 /** A timestamp as the driver hands it over: text with drizzle's shared client. */
 type Stamp = Date | string;
@@ -88,6 +90,67 @@ export function deviceFacts(r: DeviceRow): DeviceFacts {
     octaveMismatches: r.octave_mismatches ?? 0,
     fretboardAttempts: r.fretboard_attempts ?? 0,
     lastAttemptAt: date(r.last_attempt_at),
+  };
+}
+
+interface PaywallRow {
+  device_id: string;
+  name: string;
+  occurred_at: Stamp;
+  reason: string | null;
+  plan: string | null;
+  why: string | null;
+}
+
+interface StoreRow {
+  event_id: string;
+  user_id: string | null;
+  type: string;
+  plan: string | null;
+  price_micros: string | number | null;
+  currency: string | null;
+  price_usd_micros: string | number | null;
+  is_trial: boolean;
+  occurred_at: Stamp;
+  expires_at: Stamp | null;
+  sandbox: boolean;
+}
+
+/** bigint columns come back as text. */
+const whole = (v: string | number | null): number | null => (v === null ? null : Number(v));
+
+/** The paywall events the app sent, the rows the store reported, and the accounts the owner granted Pro (left out of the rates). */
+export async function loadPayments(): Promise<PaymentsInput> {
+  const paywall = await sql<PaywallRow[]>`
+    select device_id, name, occurred_at, props->>'reason' as reason, props->>'plan' as plan, props->>'why' as why
+    from app_events
+    where name in ('paywall_shown', 'paywall_dismissed', 'plan_selected', 'purchase_started', 'purchase_failed')
+    order by occurred_at`;
+  const store = await sql<StoreRow[]>`
+    select event_id, user_id, type, plan, price_micros, currency, price_usd_micros, is_trial, occurred_at, expires_at, sandbox
+    from store_events
+    order by occurred_at`;
+  const owner = await sql<{ user_id: string }[]>`select distinct user_id from entitlements where source = 'owner'`;
+  return {
+    paywall: paywall
+      .filter((r) => (PAYWALL_EVENTS as readonly string[]).includes(r.name))
+      .map((r): PaywallEvent => ({ name: r.name as PaywallEventName, deviceId: r.device_id, occurredAt: new Date(r.occurred_at), reason: r.reason, plan: r.plan, why: r.why })),
+    store: store.map(
+      (r): StoreEvent => ({
+        eventId: r.event_id,
+        userId: r.user_id,
+        type: r.type as StoreEvent['type'],
+        plan: r.plan === 'yearly' || r.plan === 'monthly' ? r.plan : null,
+        priceMicros: whole(r.price_micros),
+        currency: r.currency,
+        priceUsdMicros: whole(r.price_usd_micros),
+        isTrial: r.is_trial,
+        occurredAt: new Date(r.occurred_at),
+        expiresAt: r.expires_at === null ? null : new Date(r.expires_at),
+        sandbox: r.sandbox,
+      }),
+    ),
+    excludeUsers: owner.map((r) => r.user_id),
   };
 }
 
@@ -198,5 +261,6 @@ export async function loadAnalytics(): Promise<AnalyticsData> {
       }),
     ),
     tunes: tunes.map((r): TuneFacts => ({ userId: r.user_id, tuneId: r.tune_id, checks: r.checks, passed: r.passed })),
+    payments: await loadPayments(),
   };
 }

@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { account, device } from './fixtures.js';
+import type { StoreEvent } from '../billing/entitlement.js';
 import { buildUsers } from './model.js';
+import type { PaymentsInput, PaywallEvent } from './payments.js';
 import { DEFAULT_VIEW, parseView, renderAnalyticsPage } from './page.js';
 
 const NOW = new Date('2026-11-18T12:00:00Z');
@@ -73,4 +75,83 @@ test('before the server has any XP, the app’s own count is shown with a star a
   assert.match(html, /<td>10<\/td>/);
   assert.match(html, /sailor \(2 из 4 фр\.\)/);
   assert.ok(html.indexOf('old@x.co') < html.indexOf('new@x.co'));
+});
+
+// ---- Payments section (spec 025, T063) ----
+
+const pay = (over: Partial<PaymentsInput> = {}): PaymentsInput => ({ paywall: [], store: [], excludeUsers: [], ...over });
+const shown = (deviceId: string, reason: string, name: PaywallEvent['name'] = 'paywall_shown'): PaywallEvent => ({ name, deviceId, occurredAt: new Date('2026-11-17T10:00:00Z'), reason, plan: null, why: null });
+const sale = (over: Partial<StoreEvent> = {}): StoreEvent => ({
+  eventId: `s${Math.random()}`,
+  userId: 'u-1',
+  type: 'purchase',
+  plan: 'monthly',
+  priceMicros: null,
+  currency: null,
+  priceUsdMicros: 5_400_000,
+  isTrial: false,
+  occurredAt: new Date('2026-11-17T10:00:00Z'),
+  expiresAt: null,
+  sandbox: false,
+  ...over,
+});
+
+test('without payments data the page has no Payments section', () => {
+  assert.ok(!renderAnalyticsPage(users(), NOW).includes('Платежи'));
+});
+
+test('no paywall events yet: the empty state', () => {
+  const html = renderAnalyticsPage(users(), NOW, DEFAULT_VIEW, undefined, pay());
+  assert.match(html, /<h3>Платежи/);
+  assert.match(html, /Пока нет событий пейвола/);
+});
+
+test('Payments shows the funnel, reasons, store events and revenue', () => {
+  const html = renderAnalyticsPage(
+    users(),
+    NOW,
+    DEFAULT_VIEW,
+    undefined,
+    pay({
+      paywall: [shown('a', 'level_finished'), shown('a', 'level_finished', 'paywall_dismissed'), shown('b', 'locked_level'), { ...shown('b', ''), name: 'plan_selected', plan: 'monthly' }],
+      store: [sale(), sale({ type: 'refund', priceUsdMicros: -5_400_000 }), sale({ type: 'purchase', plan: 'yearly', priceUsdMicros: 43_200_000 })],
+    }),
+  );
+  assert.match(html, /Показан пейвол<\/td><td class="l"><span class="bar"[^>]*><\/span>2/);
+  assert.match(html, /level_finished/);
+  assert.match(html, /locked_level/);
+  assert.match(html, /Выручка<\/span><b>\$43\.20/);
+  assert.match(html, /Возврат/);
+  assert.ok(!html.includes('Пока нет событий пейвола'));
+});
+
+test('Payments follows the period control: 7d drops older events', () => {
+  const old = { ...shown('z', 'locked_level'), occurredAt: new Date('2026-09-01T10:00:00Z') };
+  const input = pay({ paywall: [old, shown('a', 'level_finished')] });
+  assert.match(renderAnalyticsPage(users(), NOW, DEFAULT_VIEW, undefined, input), /locked_level/);
+  assert.ok(!renderAnalyticsPage(users(), NOW, { ...DEFAULT_VIEW, period: '7d' }, undefined, input).includes('locked_level'));
+});
+
+test('a reason or plan typed by a client is escaped', () => {
+  const html = renderAnalyticsPage(users(), NOW, DEFAULT_VIEW, undefined, pay({ paywall: [shown('a', '<script>alert(1)</script>')] }));
+  assert.ok(!html.includes('<script>alert(1)'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)'));
+});
+
+test('trial conversion and sandbox note', () => {
+  const html = renderAnalyticsPage(
+    users(),
+    NOW,
+    DEFAULT_VIEW,
+    undefined,
+    pay({
+      store: [
+        sale({ type: 'trial_started', plan: 'yearly', userId: 'u-9', occurredAt: new Date('2026-11-01T10:00:00Z') }),
+        sale({ type: 'renewal', plan: 'yearly', userId: 'u-9', occurredAt: new Date('2026-11-08T10:00:00Z') }),
+        sale({ sandbox: true }),
+      ],
+    }),
+  );
+  assert.match(html, /Триал → оплата<\/span><b>100 %/);
+  assert.match(html, /тестовых покупок: 1/);
 });

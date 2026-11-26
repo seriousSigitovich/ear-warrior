@@ -98,3 +98,25 @@ test('folds events, attempts, the account link and server counts into people', {
   assert.equal(old.attempts, 1);
   assert.equal(old.email, null);
 });
+
+test('payments: paywall events, store rows and owner-granted accounts come through', { skip }, async () => {
+  const [{ id: buyer }] = await sql`insert into users (email) values ('buyer@x.co') returning id`;
+  const [{ id: granted }] = await sql`insert into users (email) values ('beta@x.co') returning id`;
+  await sql`insert into entitlements (user_id, source, plan, status, since, will_renew, updated_at) values (${granted}, 'owner', 'owner', 'active', now(), false, now())`;
+  await event('dev_p', 'paywall_shown', '2026-11-12T10:00:00Z', { reason: 'level_finished' });
+  await event('dev_p', 'plan_selected', '2026-11-12T10:01:00Z', { plan: 'yearly' });
+  await event('dev_p', 'purchase_failed', '2026-11-12T10:02:00Z', { plan: 'yearly', why: 'cancelled' });
+  await event('dev_p', 'melody_play', '2026-11-12T10:03:00Z');
+  await sql`insert into store_events (event_id, user_id, type, plan, price_usd_micros, is_trial, occurred_at, sandbox)
+            values ('ev-1', ${buyer}, 'purchase', 'monthly', 5400000, false, '2026-11-12T10:05:00Z', false)`;
+
+  const p = (await loadAnalytics()).payments!;
+  assert.deepEqual(p.paywall.map((e) => e.name), ['paywall_shown', 'plan_selected', 'purchase_failed']);
+  assert.equal(p.paywall[0].reason, 'level_finished');
+  assert.equal(p.paywall[1].plan, 'yearly');
+  assert.equal(p.paywall[2].why, 'cancelled');
+  assert.equal(p.store.length, 1);
+  assert.equal(p.store[0].priceUsdMicros, 5_400_000);
+  assert.equal(p.store[0].plan, 'monthly');
+  assert.deepEqual(p.excludeUsers, [granted]);
+});

@@ -2,6 +2,8 @@
 // together) or, for a guest, per device. Pure: the report query hands over plain facts, this file merges them,
 // names the step a person stopped at and the status they are in. Tested without a database.
 
+import type { PaymentsInput } from './payments.js';
+
 /** What app_events and attempt_log say about one install (see report.ts). Null times: the device never sent that event. */
 export interface DeviceFacts {
   deviceId: string;
@@ -86,6 +88,8 @@ export interface AnalyticsData {
   accounts: AccountFacts[];
   tunes: TuneFacts[];
   totals?: ServerTotals;
+  /** Paywall events and store rows for the Payments section (spec 025); absent in tests that do not need it. */
+  payments?: PaymentsInput;
 }
 
 export interface AnalyticsUser {

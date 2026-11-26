@@ -3,6 +3,8 @@
 // strangers, so every value is escaped before it reaches the page.
 import { CSS, ago, esc, sortTh } from '../social/page.js';
 import { adminNav } from '../admin/nav.js';
+import type { StoreEventType } from '../billing/entitlement.js';
+import { paymentsReport, type PaymentsInput } from './payments.js';
 import {
   STATUS_LABEL,
   buildFunnel,
@@ -157,7 +159,64 @@ XP: ${u.xp ? u.xp : u.oldXp ? `${u.oldXp}<span class="muted"> (старые пр
 </div></td></tr>`;
 }
 
-export function renderAnalyticsPage(all: AnalyticsUser[], now: Date, view: View = DEFAULT_VIEW, totals?: ServerTotals): string {
+const STORE_LABEL: [type: StoreEventType, label: string][] = [
+  ['trial_started', 'Начало триала'],
+  ['purchase', 'Первая оплата'],
+  ['renewal', 'Продление (в т.ч. оплата после триала)'],
+  ['cancellation', 'Отмена'],
+  ['billing_issue', 'Проблема с оплатой'],
+  ['expiration', 'Истёк'],
+  ['refund', 'Возврат'],
+];
+
+const usd = (n: number): string => `$${n.toFixed(2)}`;
+
+/** Paywall funnel, store events and revenue for the chosen period. Reasons and plans come from clients, so they are escaped. */
+function paymentsSection(input: PaymentsInput, view: View, now: Date): string {
+  const r = paymentsReport(input, view.period === '7d' ? '7d' : 'all', now);
+  if (r.empty) return '<h3>Платежи</h3>\n<div class="empty">Пока нет событий пейвола.</div>';
+  const f = r.funnel;
+  const steps: [string, number][] = [
+    ['Показан пейвол', f.shown],
+    ['Закрыт', f.dismissed],
+    ['Выбран тариф', f.planSelected],
+    ['Покупка начата', f.purchaseStarted],
+    ['Покупка сорвалась', f.purchaseFailed],
+  ];
+  const stepRows = steps
+    .map(([label, n]) => `<tr><td class="pt">${esc(label)}</td><td class="l"><span class="bar" style="width:${f.shown ? Math.round((n / f.shown) * 160) : 0}px"></span>${n}</td><td>${esc(ratePct(n, f.shown))}</td></tr>`)
+    .join('');
+  const reasonRows = r.byReason.map((x) => `<tr><td class="pt">${esc(x.reason)}</td><td>${x.shown}</td><td>${x.dismissed}</td></tr>`).join('');
+  const storeRows = STORE_LABEL.map(([type, label]) => {
+    const c = r.storeByType[type];
+    return `<tr><td class="pt">${esc(label)}</td><td>${num(c.total)}</td><td>${num(c.yearly)}</td><td>${num(c.monthly)}</td></tr>`;
+  }).join('');
+  const failures = r.failures.length ? `<p class="muted small">Сорвалось: ${r.failures.map((x) => `${esc(x.why)} — ${x.count}`).join(', ')}.</p>` : '';
+  const conv = r.trialConversion;
+  return `<h3>Платежи · ${view.period === '7d' ? 'за 7 дней' : 'за всё время'}</h3>
+<div class="kpis">
+  <div class="kpi"><span class="muted small">Выручка</span><b>${usd(r.revenueUsd.total)}</b><span class="muted small">год ${usd(r.revenueUsd.yearly)} · месяц ${usd(r.revenueUsd.monthly)}</span></div>
+  <div class="kpi"><span class="muted small">Тариф выбрали</span><b>${esc(ratePct(f.planSelected, f.shown))}</b><span class="muted small">от увидевших пейвол</span></div>
+  <div class="kpi"><span class="muted small">Дошли до оплаты</span><b>${esc(ratePct(f.purchaseStarted, f.planSelected))}</b><span class="muted small">от выбравших тариф</span></div>
+  <div class="kpi"><span class="muted small">Триал → оплата</span><b>${esc(ratePct(conv.paid, conv.trials))}</b><span class="muted small">${conv.trials ? `${conv.paid} из ${conv.trials}, триалы старше 7 дн` : 'триалов старше 7 дн ещё нет'}</span></div>
+</div>
+<div class="wrap"><table class="dt">
+<thead><tr><th class="pt">Шаг (устройств)</th><th class="l">Людей</th><th>От увидевших</th></tr></thead>
+<tbody>${stepRows}</tbody>
+</table></div>
+${failures}
+<div class="wrap"><table class="dt">
+<thead><tr><th class="pt">Причина показа</th><th>Показан</th><th>Закрыт</th></tr></thead>
+<tbody>${reasonRows}</tbody>
+</table></div>
+<div class="wrap"><table class="dt">
+<thead><tr><th class="pt">Магазин сообщил</th><th>Всего</th><th>Год</th><th>Месяц</th></tr></thead>
+<tbody>${storeRows}</tbody>
+</table></div>
+<p class="muted small">Люди — это устройства: один человек считается раз, сколько бы раз ни видел пейвол. События магазина приходят от RevenueCat и не зависят от приложения. Выручка в долларах, как её отдаёт RevenueCat: покупки и продления минус возвраты; тестовых покупок: ${r.sandboxEvents} (в выручку не входят, в счётчики входят). Аккаунты, которым Pro выдан вручную, не учитываются.</p>`;
+}
+
+export function renderAnalyticsPage(all: AnalyticsUser[], now: Date, view: View = DEFAULT_VIEW, totals?: ServerTotals, payments?: PaymentsInput): string {
   const cohort = all.filter((u) => inCohort(u, now, view));
   const sum = summarize(cohort, now);
   const steps = buildFunnel(cohort);
@@ -223,6 +282,7 @@ ${details(u, now, COLS)}`;
   <div class="kpi"><span class="muted small">Вернулись на другой день</span><b>${sum.returned}</b><span class="muted small">${ratePct(sum.returned, sum.total)}</span></div>
 </div>
 ${sum.total ? '' : '<div class="empty">Пока нет данных.</div>'}
+${payments ? paymentsSection(payments, view, now) : ''}
 <h3>Воронка первого запуска · ${trackedTotal} чел.</h3>
 <div class="wrap"><table class="dt">
 <thead><tr><th class="pt">Шаг</th><th class="l">Людей</th><th>От открывших</th><th>Отвалилось</th></tr></thead>
