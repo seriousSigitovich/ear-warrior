@@ -31,7 +31,7 @@
 <main>
   <a class="back" href="/">&larr; Ear Warrior</a>
   <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: 15 November 2026. This policy covers the website earwarrior.app and its waitlist, the Ear Warrior app (what it records while you practice), and the app&rsquo;s optional sign-in (email code or Google).</p>
+  <p class="muted">Last updated: 26 November 2026. This policy covers the website earwarrior.app and its waitlist, the Ear Warrior app (what it records while you practice), the app&rsquo;s optional sign-in (email code or Google), and the optional Pro subscription.</p>
 
   <h2>What we collect</h2>
   <ul>
@@ -50,7 +50,7 @@
     <li><b>Crash reports and diagnostics</b> sent to our error-reporting service (Sentry) when the app fails: the error, app version, device model and Android version. If you are signed in, the report carries your email; otherwise only the random device identifier.</li>
     <li><b>Feedback:</b> if you tap &ldquo;Write to us&rdquo; in Settings, your email app opens with the app version and device identifier pre-filled; nothing is sent unless you send it.</li>
   </ul>
-  <p>We do not collect your location, contacts, photos or advertising ID, and the app has no ads or third-party advertising or analytics SDKs. Data is sent over HTTPS. You can ask us to delete the data tied to your device identifier by emailing <a href="mailto:golovsha@gmail.com">golovsha@gmail.com</a> using the &ldquo;Write to us&rdquo; button in Settings, which includes the identifier in the email (deleting your account in the app also removes its link to your phone).</p>
+  <p>We do not collect your location, contacts, photos or advertising ID, and the app has no ads or third-party advertising or analytics SDKs. Its only third-party components are crash reporting (Sentry) and, for Pro, the purchase service described below (RevenueCat). Data is sent over HTTPS. You can ask us to delete the data tied to your device identifier by emailing <a href="mailto:golovsha@gmail.com">golovsha@gmail.com</a> using the &ldquo;Write to us&rdquo; button in Settings, which includes the identifier in the email (deleting your account in the app also removes its link to your phone).</p>
 
   <h2>The app: optional sign-in (email code or Google)</h2>
   <p>The Ear Warrior app works fully without an account. If you choose to sign in, we collect:</p>
@@ -62,10 +62,22 @@
     <li>A sign-in code is stored only in scrambled (hashed) form and expires after 10 minutes; your session token is stored on your phone in its secure storage and, on our server, only in hashed form.</li>
   </ul>
   <p>Processors for this: our own server and database; the mail service that delivers the code to you; Google, if you sign in with it (we do not receive anything from your Google account beyond the email address, and deleting your Ear Warrior account does not change your Google account); and our crash-reporting service, which receives your email together with crash reports while you are signed in. If you do not sign in, the app sends only anonymous practice data tied to a random device identifier, as before.</p>
-  <p><b>Deleting your account.</b> In the app: Settings &rarr; Account &rarr; Delete account. Without the app: see <a href="/delete-account/">how to delete your account</a>; we complete such requests within 7 days. Deletion removes your email, your account record, your sessions, your practice progress stored with the account and the link to your phone(s).</p>
+  <p><b>Deleting your account.</b> In the app: Settings &rarr; Account &rarr; Delete account. Without the app: see <a href="/delete-account/">how to delete your account</a>; we complete such requests within 7 days. Deletion removes your email, your account record, your sessions, your practice progress stored with the account, your Pro status and the link to your phone(s). It does not cancel a subscription; see below.</p>
+
+  <h2>The app: Pro subscription</h2>
+  <p>The first levels of Ear Warrior are free. The remaining levels and some extra features need <b>Pro</b>, a paid subscription (monthly or yearly, the yearly plan may start with a free trial). You do not need an email account to buy it. Payment is handled entirely by Google Play. <b>We never see or store your card or other payment details.</b></p>
+  <ul>
+    <li><b>What our server stores about Pro:</b> your plan (monthly or yearly), its status (trial, active, in grace period after a billing problem, or expired), when the current period ends and whether it will renew. It is tied to your account identifier, which exists even if you have not signed in with an email, so that Pro follows you across reinstalls and phones when you sign in or tap &ldquo;Restore&rdquo;. Our server, not your phone, decides what Pro unlocks.</li>
+    <li><b>A log of store events:</b> for each purchase, trial start, renewal, cancellation, billing problem, expiry or refund, we record the event type, plan, price and currency, and time. We use it to check that purchases work and to count revenue.</li>
+    <li><b>What RevenueCat receives:</b> we use RevenueCat (RevenueCat, Inc.) to check purchases with Google Play. It receives the random account identifier our server gave your install (never your email), your purchase and subscription details from Google Play, and, as any online service does, technical data such as your IP address, app version and device type. It tells our server whether you are Pro.</li>
+    <li><b>Offers and trials:</b> Google Play, not us, decides whether you are eligible for a free trial.</li>
+    <li><b>Usage events:</b> the app records when the paywall is shown or closed, which plan you tapped, and when a purchase started or failed (with a short reason such as cancelled or offline), tied to the same random device identifier as other usage events.</li>
+  </ul>
+  <p><b>Cancelling.</b> You cancel or manage a subscription in Google Play (Play Store &rarr; Payments &amp; subscriptions &rarr; Subscriptions). Deleting your Ear Warrior account does not cancel it, so cancel first if you do not want to be charged. <b>Refunds</b> are handled by Google Play.</p>
+  <p><b>After you delete your account,</b> your Pro status is removed. The log of store events stays for accounting and fraud checks, but without any link to you: it is no longer tied to an account, and RevenueCat and Google Play keep their own records under their own policies.</p>
 
   <h2>Why</h2>
-  <p>To let you know when Ear Warrior launches, to count how many people are interested, to learn which of our videos and posts are worth making more of, and to keep the site running. We do not sell your data, use it for advertising, or share it with anyone except the service providers below.</p>
+  <p>To let you know when Ear Warrior launches, to count how many people are interested, to learn which of our videos and posts are worth making more of, to keep the site running, and to provide and support the Pro subscription (unlocking what you paid for, restoring it on a new phone, and checking that purchases work). We do not sell your data, use it for advertising, or share it with anyone except the service providers below.</p>
 
   <h2>Who processes it</h2>
   <ul>
@@ -74,11 +86,13 @@
     <li>Our email provider &mdash; delivers the signup notification to us.</li>
     <li>Our own server and database &mdash; a copy of the waitlist, app practice results and usage events.</li>
     <li>Sentry (Functional Software, Inc.) &mdash; crash reports from the app and our server.</li>
+    <li>Google Play (Google) &mdash; takes your payment and manages your subscription.</li>
+    <li>RevenueCat, Inc. &mdash; checks your purchases with Google Play and tells our server whether you are Pro.</li>
   </ul>
   <p>These providers may process data outside your country (including in the United States).</p>
 
   <h2>How long we keep it</h2>
-  <p>Waitlist data is kept until we launch and have told you about it, or until you ask us to delete it. Visit statistics are kept in aggregate by Vercel according to its own retention rules.</p>
+  <p>Waitlist data is kept until we launch and have told you about it, or until you ask us to delete it. Your Pro status is kept while your account exists. Store event records are kept without a link to you after your account is deleted. Visit statistics are kept in aggregate by Vercel according to its own retention rules.</p>
 
   <h2>Your rights</h2>
   <p>You can ask us to show you, correct, or delete the data we hold about you (including an app account), or to remove you from the waitlist at any time, by emailing <a href="mailto:golovsha@gmail.com">golovsha@gmail.com</a>. Tell us the email address you signed up with.</p>
