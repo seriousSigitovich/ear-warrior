@@ -15,7 +15,8 @@
 | Прогресс аккаунта: мелодия, поставленные ноты и их оценка, сложность | только при входе | наш сервер | `progress_attempts`, `progress_difficulty` |
 | Хеш IP | при запросе кода | наш сервер | `login_codes.source_hash` (только лимиты, не геолокация) |
 
-Не собирается: аудио (микрофона нет в манифесте), геолокация, контакты, фото, рекламный id, платежи.
+Не собирается: аудио (микрофона нет в манифесте), геолокация, контакты, фото, рекламный id, платёжные данные (карта у Google Play).
+С 2026-11-26 собирается ещё история покупок Pro: таблицы `entitlements`, `store_events`; RevenueCat (SDK оплаты) получает случайный id аккаунта, без email.
 
 ## Data Safety
 
@@ -36,6 +37,10 @@
 | App info and performance | Crash logs | Required | Analytics |
 | App info and performance | Diagnostics | Required | Analytics |
 | Device or other IDs | Device or other IDs | Required | Analytics, App functionality |
+| Financial info | Purchase history | Optional (только при покупке Pro) | App functionality, Analytics |
+
+«Purchase history» добавлено 2026-11-26 (спека 025): план, статус и срок подписки, события магазина (тип, план, цена, валюта, время).
+Платит Google Play, наш сервер карту не видит; RevenueCat обрабатывает покупки от нашего имени (для Google это не передача). «Payment info» не отмечаем.
 
 «Other user-generated content» — это ноты, которые человек ставит в ответе и которые хранятся с аккаунтом.
 Если это кажется натяжкой, достаточно «App interactions», но так полнее.
