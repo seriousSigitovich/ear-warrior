@@ -109,7 +109,7 @@ const Ent = z.object({
   purchase_date: z.string(),
 });
 const SubscriberBody = z.object({
-  subscriber: z.object({ entitlements: z.record(Ent), subscriptions: z.record(Sub) }),
+  subscriber: z.object({ entitlements: z.record(z.string(), Ent), subscriptions: z.record(z.string(), Sub) }),
 });
 
 export type RcSubscriber = z.infer<typeof SubscriberBody>['subscriber'];

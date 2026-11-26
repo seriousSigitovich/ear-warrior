@@ -75,7 +75,7 @@ test('grant by user id, with no end', async () => {
 
 test('grant needs a known account and a reason', async () => {
   assert.equal((await post('/admin/billing/grant', { email: 'nobody@x.co', reason: 'x' })).statusCode, 404);
-  assert.equal((await post('/admin/billing/grant', { user_id: '00000000-0000-0000-0000-00000000dead', reason: 'x' })).statusCode, 404);
+  assert.equal((await post('/admin/billing/grant', { user_id: '00000000-0000-4000-8000-00000000dead', reason: 'x' })).statusCode, 404);
   await account('a@x.co');
   assert.equal((await post('/admin/billing/grant', { email: 'a@x.co' })).statusCode, 400);
   assert.equal((await post('/admin/billing/grant', { reason: 'x' })).statusCode, 400);

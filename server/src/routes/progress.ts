@@ -80,7 +80,7 @@ export const GameRowsBody = z.object({
   rows: z
     .array(
       z
-        .object({ kind: z.enum(['award', 'completion', 'mastery']), id: ROW_ID, data: z.record(z.unknown()) })
+        .object({ kind: z.enum(['award', 'completion', 'mastery']), id: ROW_ID, data: z.record(z.string(), z.unknown()) })
         // What is kept is the validated object, not the one the client sent: unknown keys never reach the database.
         .transform((r, ctx) => {
           const parsed = GameData[r.kind].safeParse(r.data);
