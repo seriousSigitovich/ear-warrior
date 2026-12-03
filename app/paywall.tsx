@@ -1,6 +1,7 @@
 // The paywall (spec 025). Opened only by a reason: the finish-level screen, or a tap on something locked.
 import React, { useCallback, useMemo } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Screen } from '../src/components/common/Screen';
 import { PaywallSheet } from '../src/components/paywall/PaywallSheet';
 import { usePaywall } from '../src/features/pro/usePaywall';
 import { useLibraryVersion } from '../src/features/tunes/useLibrary';
@@ -33,7 +34,9 @@ export default function Paywall() {
   );
 
   return (
-    <>
+    // Pad for the bottom inset (the system navigation bar): without it the last link, "Restore purchases", can sit
+    // under the bar once an error message makes the page taller. The sheet already clears the top by itself.
+    <Screen edges={['bottom']} style={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 }}>
       <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
       <PaywallSheet
         reasonLine={reasonLine(reason, p.freeMaxLevel)}
@@ -49,6 +52,6 @@ export default function Paywall() {
         busy={p.busy}
         message={p.message}
       />
-    </>
+    </Screen>
   );
 }

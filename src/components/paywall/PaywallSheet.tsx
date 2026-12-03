@@ -36,7 +36,8 @@ export function PaywallSheet(p: PaywallSheetProps) {
       <View style={styles.top}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel="Not now"
+          accessibilityHint="Closes the paywall"
           onPress={p.onClose}
           hitSlop={8}
           style={({ pressed }) => [styles.close, pressed && styles.pressed]}
@@ -226,7 +227,8 @@ const styles = StyleSheet.create({
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   planTitle: { color: colors.text, fontSize: 16, fontWeight: font.weightHeading },
   badge: {
-    color: colors.accent,
+    // The plain accent is 3.96:1 on the selected card; this tint is 6.2:1 (WCAG AA needs 4.5 for small text).
+    color: colors.accentRamp[400],
     fontSize: 11,
     fontWeight: font.weightSemibold,
     letterSpacing: 0.6,
@@ -234,7 +236,7 @@ const styles = StyleSheet.create({
   },
   planPrice: { color: colors.text, fontSize: 15 },
   planSub: { color: textAlpha[65], fontSize: 13 },
-  planTrial: { color: colors.accent, fontSize: 13, fontWeight: font.weightSemibold },
+  planTrial: { color: colors.accentRamp[400], fontSize: 13, fontWeight: font.weightSemibold },
   radio: {
     width: 22,
     height: 22,
