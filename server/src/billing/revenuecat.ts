@@ -106,6 +106,8 @@ const Ent = z.object({
   expires_date: z.string().nullable(),
   grace_period_expires_date: z.string().nullish(),
   product_identifier: z.string(),
+  /** Google Play: the base plan (`yearly`); `product_identifier` may then be the subscription id alone. */
+  product_plan_identifier: z.string().nullish(),
   purchase_date: z.string(),
 });
 const SubscriberBody = z.object({
@@ -141,13 +143,26 @@ export function createRevenueCatClient(opts: { secretKey: string; fetch?: typeof
 }
 
 /**
+ * The subscription record behind an entitlement. Keyed by the entitlement's `product_identifier` when that is the full
+ * `<subscription>:<base plan>` id; when it is the subscription id alone, the record whose key starts with it (the one bought
+ * at the entitlement's purchase date, else the latest).
+ */
+function subscriptionOf(sub: RcSubscriber, ent: z.infer<typeof Ent>): z.infer<typeof Sub> | undefined {
+  const exact = sub.subscriptions[ent.product_identifier];
+  if (exact) return exact;
+  const base = ent.product_identifier.split(':')[0];
+  const near = Object.entries(sub.subscriptions).filter(([key]) => key.split(':')[0] === base).map(([, v]) => v);
+  return near.find((v) => v.purchase_date === ent.purchase_date) ?? near.sort((a, b) => b.purchase_date.localeCompare(a.purchase_date))[0];
+}
+
+/**
  * Our store row for the account as RevenueCat sees it now, or null when it has never had the Pro entitlement.
  * `updatedAt` is `now`: the snapshot already contains every event delivered before it.
  */
 export function entitlementFromSubscriber(userId: string, sub: RcSubscriber, now: Date, entitlementId = ENTITLEMENT_ID): Entitlement | null {
   const ent = sub.entitlements[entitlementId];
   if (!ent) return null;
-  const s = sub.subscriptions[ent.product_identifier];
+  const s = subscriptionOf(sub, ent);
   const end = (iso: string | null | undefined) => (iso ? new Date(iso) : null);
   const expires = end(ent.expires_date);
   const grace = end(ent.grace_period_expires_date) ?? end(s?.grace_period_expires_date);
@@ -172,7 +187,7 @@ export function entitlementFromSubscriber(userId: string, sub: RcSubscriber, now
   return {
     userId,
     source: 'store',
-    plan: (planOf(ent.product_identifier) ?? 'monthly') as Plan,
+    plan: (planOf(ent.product_plan_identifier) ?? planOf(ent.product_identifier) ?? 'monthly') as Plan,
     status,
     since: new Date(ent.purchase_date),
     expiresAt,

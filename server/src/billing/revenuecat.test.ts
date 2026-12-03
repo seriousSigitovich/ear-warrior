@@ -164,6 +164,18 @@ describe('entitlementFromSubscriber', () => {
     assert.equal(e.status, 'expired');
   });
 
+  test('a Google entitlement that names only the subscription id takes its plan and its trial from the base plan and the subscription record', () => {
+    const body: RcSubscriber = {
+      entitlements: { pro: { expires_date: '2027-11-20T10:00:00Z', grace_period_expires_date: null, product_identifier: 'ear_warrior_pro', product_plan_identifier: 'yearly', purchase_date: '2026-11-20T10:00:00Z' } },
+      subscriptions: {
+        ear_warrior_pro: { period_type: 'trial', expires_date: '2027-11-20T10:00:00Z', purchase_date: '2026-11-20T10:00:00Z', unsubscribe_detected_at: null, billing_issues_detected_at: null, refunded_at: null, grace_period_expires_date: null },
+      },
+    };
+    const e = entitlementFromSubscriber(U, body, NOW)!;
+    assert.equal(e.plan, 'yearly');
+    assert.equal(e.status, 'trial');
+  });
+
   test('no pro entitlement means nothing to store', () => {
     assert.equal(entitlementFromSubscriber(U, { entitlements: {}, subscriptions: {} }, NOW), null);
   });
