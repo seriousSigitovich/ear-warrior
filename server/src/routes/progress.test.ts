@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
 import { createMemoryStore } from '../auth/memoryStore.js';
 import { createRecordingMailer, type RecordingMailer } from '../auth/mailer.js';
 import { createMemoryProgressStore } from '../progress/memoryStore.js';
@@ -24,6 +25,7 @@ beforeEach(() => {
   app = buildApp({
     auth: { store: createMemoryStore(), mailer, now: () => clock, config: () => ({ pepper: 'test-pepper' }), randomCode: () => 123456 },
     progress: createMemoryProgressStore(),
+    billing: createMemoryBillingStore(),
     logger: false,
   });
 });

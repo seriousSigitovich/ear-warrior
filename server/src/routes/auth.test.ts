@@ -5,6 +5,7 @@ import { Writable } from 'node:stream';
 import { beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
 import { createMemoryStore } from '../auth/memoryStore.js';
 import { createRecordingMailer, type RecordingMailer } from '../auth/mailer.js';
 import { googleConfigFromEnv, type AuthConfig, type AuthDeps } from './auth.js';
@@ -26,7 +27,7 @@ const wait = (seconds: number) => {
 
 function setup(logger: boolean | { level: string; stream: Writable } = false) {
   const deps: AuthDeps = { store, mailer, now: () => clock, config: () => config, randomCode: () => 123456 };
-  app = buildApp({ auth: deps, logger: logger as never });
+  app = buildApp({ auth: deps, billing: createMemoryBillingStore(), logger: logger as never });
 }
 
 beforeEach(() => {
@@ -202,7 +203,7 @@ test('verify: a newer request supersedes the older code', async () => {
   const old = lastCode();
   wait(61);
   const deps: AuthDeps = { store, mailer, now: () => clock, config: () => config, randomCode: () => 654321 };
-  app = buildApp({ auth: deps, logger: false });
+  app = buildApp({ auth: deps, billing: createMemoryBillingStore(), logger: false });
   await requestCode('a@x.co');
   assert.equal(lastCode(), '654321');
   assert.equal((await verify('a@x.co', old)).json().error, 'wrong_code'); // only the newest code is live

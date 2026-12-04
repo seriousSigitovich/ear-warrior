@@ -21,6 +21,7 @@ import { registerAdminBilling } from './routes/adminBilling.js';
 import { createRevenueCatClient, type RevenueCatClient } from './billing/revenuecat.js';
 import { createAccess } from './billing/access.js';
 import { createPgBillingStore } from './billing/pgStore.js';
+import { grantPendingBeta } from './billing/pendingBeta.js';
 import { createSettings } from './billing/settings.js';
 import type { BillingStore } from './billing/store.js';
 import { registerPhrase } from './routes/phrase.js';
@@ -112,7 +113,12 @@ export function buildApp(opts: BuildOptions = {}): FastifyInstance {
   const billing = opts.billing ?? createPgBillingStore(db);
   const baseAuth = opts.auth ?? defaultAuthDeps();
   // Spec 024: signing in folds the device's anonymous identity (and its XP) into the account; spec 025: and its Pro.
-  const auth = { ...baseAuth, afterSignIn: baseAuth.afterSignIn ?? ((deviceId: string, userId: string) => mergeAnonymous(baseAuth.store, ledger, billing, deviceId, userId)) };
+  const auth = {
+    ...baseAuth,
+    afterSignIn: baseAuth.afterSignIn ?? ((deviceId: string, userId: string) => mergeAnonymous(baseAuth.store, ledger, billing, deviceId, userId)),
+    // Spec 025: a Pro the owner promised to this email (the landing's beta list) starts at the first sign-in.
+    onSignedIn: baseAuth.onSignedIn ?? (async (userId: string, email: string) => void (await grantPendingBeta(billing, userId, email, (opts.now ?? (() => new Date()))()))),
+  };
   registerAuth(app, auth);
   registerAuthGoogle(app, auth);
   const progress = opts.progress ?? createPgProgressStore(db);

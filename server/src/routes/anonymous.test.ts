@@ -141,6 +141,7 @@ test('a merge failure never blocks the sign-in', async () => {
     },
     progress: createMemoryProgressStore(),
     ledger: createMemoryLedgerStore(),
+    billing: createMemoryBillingStore(),
     challengeStore: createMemoryChallengeStore(),
     tunes: createMemoryTuneStore(),
     logger: false,

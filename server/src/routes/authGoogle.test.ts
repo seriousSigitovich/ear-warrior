@@ -5,6 +5,7 @@ import { Writable } from 'node:stream';
 import { beforeEach, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
+import { createMemoryBillingStore } from '../billing/memoryStore.js';
 import { createMemoryStore } from '../auth/memoryStore.js';
 import { createRecordingMailer, type RecordingMailer } from '../auth/mailer.js';
 import { challengeOf } from '../auth/googleState.js';
@@ -47,7 +48,7 @@ const fakeGoogle = (async () => {
 
 function setup(logger: boolean | { level: string; stream: Writable } = false) {
   const deps: AuthDeps = { store, mailer, now: () => clock, config: () => config, randomCode: () => 123456, google: () => google, fetch: fakeGoogle };
-  app = buildApp({ auth: deps, logger: logger as never });
+  app = buildApp({ auth: deps, billing: createMemoryBillingStore(), logger: logger as never });
 }
 
 beforeEach(() => {
@@ -145,6 +146,7 @@ test('callback: altered, missing or expired state is "expired" and Google is nev
   let asked = 0;
   app = buildApp({
     auth: { store, mailer, now: () => clock, config: () => config, google: () => google, fetch: (async () => { asked++; return new Response('{}'); }) as unknown as typeof fetch },
+    billing: createMemoryBillingStore(),
     logger: false,
   });
   const s = await start();

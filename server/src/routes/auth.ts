@@ -37,6 +37,8 @@ export interface AuthDeps {
   fetch?: typeof fetch;
   /** Spec 024: runs after a successful sign-in; true when the device's anonymous identity was merged into the account. */
   afterSignIn?: (deviceId: string, userId: string) => Promise<boolean>;
+  /** Spec 025: runs after a successful sign-in with the account and its email (e.g. a Pro promised to that email). */
+  onSignedIn?: (userId: string, email: string) => Promise<void>;
 }
 
 const DEFAULT_PUBLIC_API_URL = 'https://ear-warrior-api.vercel.app';
@@ -77,6 +79,16 @@ export async function mergeAfterSignIn(req: FastifyRequest, deps: AuthDeps, devi
   } catch (err) {
     req.log.error({ err: (err as Error).message }, 'merge of the anonymous identity failed');
     return false;
+  }
+}
+
+/** Runs the sign-in hook; a failure never blocks the sign-in. */
+export async function notifySignedIn(req: FastifyRequest, deps: AuthDeps, userId: string, email: string): Promise<void> {
+  if (!deps.onSignedIn) return;
+  try {
+    await deps.onSignedIn(userId, email);
+  } catch (err) {
+    req.log.error({ err: (err as Error).message }, 'sign-in hook failed');
   }
 }
 
@@ -162,6 +174,7 @@ export function registerAuth(app: FastifyInstance, deps: AuthDeps): void {
     const token = generateToken();
     const { userId, created } = await store.signIn({ email, deviceId, tokenHash: hashToken(token), now: now() });
     const merged = await mergeAfterSignIn(req, deps, deviceId, userId);
+    await notifySignedIn(req, deps, userId, email);
     return { ok: true, token, email, created, merged };
   });
 

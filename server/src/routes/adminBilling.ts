@@ -6,6 +6,8 @@
 //   POST /admin/billing/grant          { user_id | email, reason, until? }
 //   POST /admin/billing/revoke         { user_id | email, reason }
 //   POST /admin/billing/grant-beta     { before, until? }   ?dry_run=0 writes; the default only counts
+//   POST /admin/billing/beta-emails    { emails: [...], until? }  ?dry_run=0 saves the list and grants existing accounts now;
+//                                      any other listed email becomes Pro at its first sign-in (the default only counts)
 //   GET  /admin/billing/settings       the switches
 //   POST /admin/billing/settings       { free_max_level?, paywall_enforced? }
 //   GET  /admin/billing/test-users     accounts the limits apply to while the global switch is off
@@ -15,7 +17,9 @@ import { z } from 'zod';
 import { authorize } from '../admin/basicAuth.js';
 import { adminNav } from '../admin/nav.js';
 import type { AuthStore } from '../auth/store.js';
+import { normalizeEmail } from '../auth/email.js';
 import { grantByOwner, revokeByOwner } from '../billing/entitlement.js';
+import { setPending } from '../billing/pendingBeta.js';
 import type { Settings } from '../billing/settings.js';
 import type { BillingStore } from '../billing/store.js';
 import type { LedgerStore } from '../progress/ledger.js';
@@ -35,6 +39,7 @@ const Until = z.string().datetime().nullable().optional();
 const GrantBody = Who.extend({ reason: Reason, until: Until });
 const RevokeBody = Who.extend({ reason: Reason });
 const BetaBody = z.object({ before: z.string().datetime(), until: Until });
+const BetaEmailsBody = z.object({ emails: z.array(z.string().email().max(320)).min(1).max(2000), until: Until });
 const TestUsersBody = z.object({ emails: z.array(z.string().email().max(320)).max(50) });
 const SettingsBody = z
   .object({ free_max_level: z.number().int().optional(), paywall_enforced: z.boolean().optional() })
@@ -194,5 +199,28 @@ export function registerAdminBilling(app: FastifyInstance, deps: AdminBillingDep
       if (!dryRun) await billing.putEntitlement(grantByOwner({ userId: u.id, reason: 'beta', until, now: now() }));
     }
     return { ok: true, dry_run: dryRun, granted, already, skipped };
+  });
+
+  // The landing's Android beta list: Pro to these emails, for the ones with an account now and at the first sign-in for
+  // the rest. An account that already has an owner row (given or revoked) is not granted again. Counts only, no addresses.
+  app.post('/admin/billing/beta-emails', async (req, reply) => {
+    if (!guard(req, reply)) return reply;
+    const body = BetaEmailsBody.safeParse(req.body ?? {});
+    if (!body.success) return reply.status(400).send({ ok: false, error: 'bad_request' });
+    const dryRun = (req.query as { dry_run?: string }).dry_run !== '0';
+    const emails = [...new Set(body.data.emails.map(normalizeEmail))];
+    const until = body.data.until ? new Date(body.data.until) : null;
+    let existing = 0;
+    let grantedNow = 0;
+    for (const email of emails) {
+      const id = await auth.userIdByEmail(email);
+      if (!id) continue;
+      existing += 1;
+      if (await billing.entitlement(id, 'owner')) continue;
+      grantedNow += 1;
+      if (!dryRun) await billing.putEntitlement(grantByOwner({ userId: id, reason: 'beta-lead', until, now: now() }));
+    }
+    if (!dryRun) await setPending(billing, { emails, until: until ? until.toISOString() : null }, now());
+    return { ok: true, dry_run: dryRun, listed: emails.length, existing, granted_now: grantedNow, pending: emails.length - existing };
   });
 }
