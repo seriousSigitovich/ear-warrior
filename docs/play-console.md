@@ -53,6 +53,7 @@
 - [x] Цены в евро: 5,99 €/мес и 47,99 €/год (с НДС 20%; без него 4,99 и 39,99).
 - [x] RevenueCat: продукты `monthly` и `yearly`, entitlement `pro`, вебхук на `https://ear-warrior-api.vercel.app/api/billing/revenuecat` доходит (видно в `/admin/analytics`).
 - [ ] Сервисный аккаунт Google для RevenueCat в Play Console: проверить, что доступ не просрочен.
+- [x] Google developer notifications (Pub/Sub): топик `projects/revenuecat-515617/topics/play-rtdn`, подключён в RevenueCat и в Play Console (Настройка монетизации), тестовое уведомление дошло 2026-12-04. Возврат на живой покупке после этого ещё не проверен.
 - [x] Тестеры лицензий добавлены (период теста 30 минут), сборка с SDK оплаты в internal testing.
 - [x] Data Safety: «Purchase history» (см. выше), политика конфиденциальности описывает подписку и RevenueCat.
 - [x] Пейвол показывает цену, период и «Cancel anytime in Google Play»; триал только если он есть у плана.
